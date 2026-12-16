@@ -6,6 +6,7 @@ import Footer from "@/components/footer/Footer";
 import PageMeta from '@/components/page-meta/PageMeta';
 import Browse from '@/components/browse/Browse';
 import SearchBar from '@/components/search-bar/SearchBar';
+import ToolNav from '@/components/tool-nav/ToolNav';
 import { CardSet } from "@/models/CardSet";
 import { CardPack } from "@/models/CardPack";
 
@@ -34,6 +35,7 @@ const Home: React.FC<HomeProps> = ({ sets, packs, setsUnavailable, packsUnavaila
     <div style={{ textAlign: "center" }}>
       <PageMeta description="Search and browse official Marvel Champions cards, sets, and packs." />
       <Header miniLogo={false} />
+      <ToolNav />
       <SearchBar />
       <main>
         <Browse

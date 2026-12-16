@@ -18,10 +18,17 @@
 }
 
 .searchbox input {
+  box-sizing: border-box;
   padding-block: 20px;
   padding-inline: 10px;
-  min-width: 100%;
+  width: 100%;
   font-size: 24px;
+}
+
+.problem {
+  margin: 8px 0 0;
+  color: #facc15;
+  text-align: center;
 }
 
 .searchButton {

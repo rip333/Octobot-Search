@@ -80,6 +80,23 @@
 
 .resultItem {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Why a search result matched. `contain` keeps long text from widening the card. */
+.match {
+  contain: inline-size;
+  align-self: stretch;
+  margin: 0 12px 12px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.matchLabel {
+  font-weight: 700;
 }
 
 .resultItem a:focus-visible {

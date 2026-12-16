@@ -155,6 +155,29 @@ describe('search page', () => {
   });
 });
 
+describe('search input limits', () => {
+  it.each([
+    ['too many characters', 'a'.repeat(201)],
+    ['too many words', Array(13).fill('web').join(' ')],
+  ])('explains a direct URL with %s and never calls the upstream', async (_case, query) => {
+    routerState.isReady = true;
+    routerState.query = { query };
+    render(<Search />);
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/or fewer/);
+    expect(fetchCerebroCards).not.toHaveBeenCalled();
+  });
+
+  it('does not turn a quoted blank into a request for every card', () => {
+    routerState.isReady = true;
+    routerState.query = { query: '"   "' };
+    render(<Search />);
+
+    expect(screen.getByText(/Enter a card name/i)).toBeDefined();
+    expect(fetchCerebroCards).not.toHaveBeenCalled();
+  });
+});
+
 describe('search page status styling', () => {
   const classesOf = (el: HTMLElement) => Array.from(el.classList);
 

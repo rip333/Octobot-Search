@@ -9,6 +9,7 @@
 /* Quick Filters Bar - Compact horizontal layout */
 .quickFiltersBar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 12px;

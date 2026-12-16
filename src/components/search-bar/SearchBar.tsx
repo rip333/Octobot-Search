@@ -1,12 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styles from './SearchBar.module.css'; // Import the CSS Module
 import { useRouter } from 'next/router';
 import { handleSearch } from '@/searchUtils';
+import { checkSearchText } from '@/utils/searchText';
 import { MagnifyingGlass } from "@phosphor-icons/react";
 
 const SearchBar: React.FC = () => {
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement>(null);
+    const [problem, setProblem] = useState<string | null>(null);
     const routeSearchText = typeof router.query.query === 'string' ? router.query.query : '';
 
     useEffect(() => {
@@ -19,10 +21,9 @@ const SearchBar: React.FC = () => {
 
     const handleForm = async (event: React.FormEvent) => {
         event.preventDefault()
-        const searchText = inputRef.current?.value.trim() ?? '';
-        if (searchText) {
-            handleSearch(searchText, router);
-        }
+        const check = checkSearchText(inputRef.current?.value ?? '');
+        setProblem(check.status === 'too-long' ? check.message : null);
+        if (check.status === 'valid') handleSearch(check.text, router);
     };
 
     return (
@@ -38,9 +39,12 @@ const SearchBar: React.FC = () => {
                         defaultValue={routeSearchText}
                         ref={inputRef}
                         required
+                        aria-invalid={problem !== null}
+                        aria-describedby={problem ? 'search-problem' : undefined}
                         style={{ paddingLeft: '40px' }}
                     />
                 </div>
+                {problem && <p id="search-problem" role="alert" className={styles.problem}>{problem}</p>}
                 <div className={styles.searchContainer}>
                     <button type="submit" className={styles.searchButton} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <MagnifyingGlass size={16} weight="bold" /> Search

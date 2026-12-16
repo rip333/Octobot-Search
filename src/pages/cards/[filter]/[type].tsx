@@ -9,7 +9,7 @@ import PageMeta from '@/components/page-meta/PageMeta';
 import SearchBar from '@/components/search-bar/SearchBar';
 
 import { fetchCerebroCards } from '@/api/cerebro';
-import { CerebroField, officialFieldQuery } from '@/api/cerebroQuery';
+import { collectionQuery } from '@/api/collectionQuery';
 import { fetchMerlinCards } from '@/api/merlin';
 import { BrowseFilter, parseBrowseRoute } from '@/api/routeParams';
 import {
@@ -58,14 +58,6 @@ export const getStaticPaths: GetStaticPaths<Params> = async () => ({
 /** Official Cerebro collections support card detail pages; unofficial and Merlin cards do not. */
 const detailsEnabledFor = (filter: BrowseFilter): boolean => filter !== 'ms' && filter !== 'usi';
 
-const CEREBRO_FIELDS: Record<Exclude<BrowseFilter, 'ms'>, CerebroField> = {
-  si: 'setId',
-  usi: 'setId',
-  pi: 'packId',
-  cl: 'classification',
-  type: 'cardType',
-};
-
 const fetchCollection = async (
   filter: BrowseFilter,
   type: string,
@@ -79,7 +71,7 @@ const fetchCollection = async (
     return { result, cerebroQuery: null };
   }
 
-  const cerebroQuery = officialFieldQuery(CEREBRO_FIELDS[filter], type, filter !== 'usi');
+  const cerebroQuery = collectionQuery(filter, type);
 
   return { result: await fetchCerebroCards(cerebroQuery), cerebroQuery };
 };

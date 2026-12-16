@@ -1,0 +1,110 @@
+.builder {
+  box-sizing: border-box;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 16px 32px;
+  color: #ffffff;
+}
+
+.builder a { color: #8ec5ff; }
+.builder h2 { margin: 0; font-size: 1.2rem; }
+.builder h3 { margin: 14px 0 4px; font-size: 0.95rem; }
+
+.builder select,
+.builder input,
+.builder textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid #6b7c93;
+  border-radius: 5px;
+  background-color: #0d2340;
+  color: #ffffff;
+  font: inherit;
+}
+
+.builder button { min-height: 36px; margin: 0; background-color: #2d3748; }
+.builder button:hover:not(:disabled) { background-color: #4a5568; }
+.builder button:disabled { opacity: 0.45; cursor: not-allowed; }
+.builder button[aria-pressed='true'] { background-color: #ffffff; color: #001126; font-weight: 700; }
+.builder .primary { background-color: #c5161d; font-weight: 700; padding-inline: 16px; }
+.builder .primary:hover:not(:disabled) { background-color: #a01217; }
+
+.setup { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; }
+.setup label { flex: 1 1 220px; max-width: 360px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hint { margin: 10px 0; color: #c4cfdd; font-size: 0.85rem; }
+
+.tabs { display: none; }
+.columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
+
+.filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; font-size: 0.85rem; }
+.wide { grid-column: 1 / -1; }
+
+.list { margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #23395a; }
+
+.builder .name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 4px;
+  background: none;
+  text-align: left;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.builder .name:hover:not(:disabled) { background-color: #14304f; }
+.name small { color: #c4cfdd; }
+
+.stepper { display: flex; align-items: center; gap: 6px; }
+.stepper > span { min-width: 1.2em; text-align: center; }
+.builder .stepper button { width: 36px; padding: 0; font-size: 1.1rem; }
+
+.deck { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 14px; border: 1px solid #23395a; border-radius: 8px; box-sizing: border-box; }
+.deckHeader { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.deckHeader button { margin-left: auto; }
+
+.notice { margin: 10px 0; padding: 8px 12px 8px 28px; border-left: 4px solid #facc15; background-color: #14304f; font-size: 0.9rem; }
+div.notice { padding-left: 12px; }
+.notice p { margin: 0; }
+.ready { margin: 10px 0; color: #86efac; }
+
+.stats { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 28px; margin: 18px 0; }
+.stats ul { display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.curve li { display: flex; flex-direction: column; justify-content: end; align-items: center; min-height: 92px; min-width: 22px; font-size: 0.8rem; }
+.bar { width: 18px; border-radius: 3px 3px 0 0; background-color: #8ec5ff; }
+
+.export { margin-top: 18px; padding-top: 14px; border-top: 1px solid #23395a; }
+.export .row { margin-top: 8px; gap: 8px 16px; }
+.builder summary { padding: 8px 0; cursor: pointer; }
+
+.preview {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 5;
+  width: min(280px, 60vw);
+  padding: 10px;
+  border-radius: 10px;
+  background-color: #0d2340;
+  box-shadow: 0 8px 30px #000000;
+}
+.preview img { display: block; width: 100%; max-height: 60vh; object-fit: contain; margin-bottom: 8px; }
+.preview .row { justify-content: space-between; }
+
+@media (max-width: 800px) {
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns[data-tab='pool'] .deck,
+  .columns[data-tab='deck'] .pool { display: none; }
+  .deck { position: static; max-height: none; }
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .builder button,
+  .builder select,
+  .builder input { min-height: 44px; }
+  .builder .stepper button { width: 44px; }
+}

@@ -9,7 +9,8 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 
 ## Key Features
 - **Card Browser:** browse official sets and packs, plus community sets loaded on demand.
-- **Search:** official Cerebro cards only, with exact-then-partial matching.
+- **Search:** official Cerebro cards only, with exact-then-partial matching, ranked by relevance.
+- **Shareable lists:** `sort`, `in` (classification), `kind` (type), and `trait` live in the query string.
 - **Static Generation:** `getStaticProps`/`getStaticPaths` with ISR.
 - **Styling:** CSS Modules, `src/globals.css`, and a small amount of inline `style`. Tailwind is
   removed; see "Styling" below.
@@ -33,7 +34,21 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - `src/components` — reusable UI components.
 - `src/models` — the narrow, consumed subset of each upstream shape.
 - `src/utils` — pure helpers (collections, filtering, rules tokenizing, card vocabulary, contrast).
-- `src/searchUtils.ts` — tokenizes search text into a Cerebro expression via `src/api/cerebroQuery.ts`.
+- `src/utils/searchText.ts` — search limits, tokenizing, and normalization. Text must pass `checkSearchText`
+  before a query is built; a search without terms would match every official card.
+- `src/searchUtils.ts` — turns checked search text into a Cerebro expression via `src/api/cerebroQuery.ts`.
+- `src/utils/searchRelevance.ts` — pure ranking and match explanations over cards already returned.
+- `src/utils/filterQuery.ts` — the URL form of sort and filters. `Results` reads the URL and keeps no copy.
+- `src/searchCards.ts`, `src/api/collectionQuery.ts` — the search fallback and browse queries, shared by the
+  pages and the play area so both always see the same cards.
+- `src/utils/cardCatalog.ts` — player cards, hero kits, deck limits, and printed copies from
+  `src/data/card-catalog.json`. Rebuild after each release with `node scripts/build-card-catalog.mjs`. It is
+  large: only the deckbuilder and play area may import it.
+- `src/deck/` — deck rules, export text, and browser storage for `/deckbuilder`. Export only, one deck.
+- `src/play/table.ts` — the play area's state. Every change goes through `applyAction`; a randomized test
+  proves no action loses or duplicates a card. `importCards.ts` turns a page, deck, or list into piles.
+- `src/pages/api/browse/merlin/[pack].ts` — one community set for `/play`, as Merlin blocks browser calls.
+- `e2e/` — Playwright checks jsdom cannot do, run offline against fixtures with `npm run test:e2e`.
 - `src/merlin-adapter.ts` — maps `MerlinCard`/`MerlinPack` onto the shared `Card`/`CardSet` shapes.
 - `scripts/` — local automation; see `scripts/README.md`.
 - `src/data/` — `heroes.json` plus the Python refresher for it. Not imported by the application; it is

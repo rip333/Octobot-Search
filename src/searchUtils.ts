@@ -10,24 +10,13 @@ import {
     predicate,
     serializeCerebroQuery,
 } from "@/api/cerebroQuery";
+import { checkSearchText, tokenizeSearchText } from "@/utils/searchText";
+import { sortFromQuery } from "@/utils/filterQuery";
 
 /** Free-text fields a search term is matched against. */
 const TEXT_SEARCH_FIELDS: readonly CerebroField[] = ['rules', 'name', 'subname'];
 
 export type SearchJoinOperator = 'and' | 'or';
-
-const tokenizeSearchText = (searchText: string): string[] => {
-    const tokens: string[] = [];
-    const tokenPattern = /"([^"]+)"|(\S+)/g;
-    let match: RegExpExecArray | null;
-
-    while ((match = tokenPattern.exec(searchText)) !== null) {
-        const token = (match[1] ?? match[2]).trim();
-        if (token) tokens.push(token);
-    }
-
-    return tokens;
-};
 
 /**
  * Builds a Cerebro expression for one term: any free-text field may match, and
@@ -47,20 +36,29 @@ const termExpression = (token: string): CerebroExpression => {
  * Serializes a user's search text into a Cerebro query. Values are escaped by
  * the shared query builder and the official-only predicate is always applied
  * here, so callers never choose a card origin.
+ *
+ * Throws on text `checkSearchText` refuses: a blank search would otherwise match
+ * every official card.
  */
 export const createSearchQuery = (
     searchString: string,
     joinOperator: SearchJoinOperator = 'and',
 ): string => {
+    if (checkSearchText(searchString).status !== 'valid') {
+        throw new Error('Search text must pass checkSearchText before a query is built.');
+    }
+
     const terms = tokenizeSearchText(searchString).map(termExpression);
     const combined = joinOperator === 'and' ? all(...terms) : any(...terms);
 
     return serializeCerebroQuery(all(combined, OFFICIAL_ONLY));
 };
 
+/** Starts a new search. An explicit sort is a stated preference and carries over; filters do not. */
 export const handleSearch = (query: string, router: NextRouter) => {
+    const sort = sortFromQuery(router.query);
     return router.push({
         pathname: '/search',
-        query: { query },
+        query: sort ? { query, sort } : { query },
     });
 };

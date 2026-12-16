@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Card } from '@/models/Card';
 import Results from '@/components/results/Results';
 import Header from '@/components/header/Header';
-import { createSearchQuery } from '@/searchUtils';
 import NoResults from '@/components/no-results/NoResults';
 import Loading from '@/components/loading/Loading';
 import Footer from '@/components/footer/Footer';
 import PageMeta from '@/components/page-meta/PageMeta';
 import SearchBar from '@/components/search-bar/SearchBar';
-import { fetchCerebroCards } from '@/api/cerebro';
-import { isUpstreamFailure } from '@/api/result';
+import { isUpstreamFailure, listOrEmpty } from '@/api/result';
+import { searchCards } from '@/searchCards';
+import { checkSearchText } from '@/utils/searchText';
 import styles from './search.module.css';
 
 type SearchStatus = 'idle' | 'loading' | 'success' | 'empty' | 'error';
@@ -44,7 +44,9 @@ const Search: React.FC = () => {
     const [searchState, setSearchState] = useState<SearchState>(INITIAL_SEARCH_STATE);
     const [retryCount, setRetryCount] = useState(0);
     const activeRequestId = useRef(0);
-    const searchText = typeof router.query.query === 'string' ? router.query.query.trim() : '';
+    const searchCheck = checkSearchText(typeof router.query.query === 'string' ? router.query.query : '');
+    const searchText = searchCheck.status === 'valid' ? searchCheck.text : '';
+    const searchProblem = router.isReady && searchCheck.status === 'too-long' ? searchCheck.message : null;
 
     useEffect(() => {
         if (!router.isReady) return;
@@ -68,43 +70,21 @@ const Search: React.FC = () => {
             });
 
             try {
-                const exactQuery = createSearchQuery(searchText, 'and');
-                const exactResult = await fetchCerebroCards(exactQuery, abortController.signal);
+                const { result, cerebroQuery, isFallback } = await searchCards(searchText, abortController.signal);
                 if (!requestIsActive()) return;
 
-                if (isUpstreamFailure(exactResult)) {
-                    console.error(`Cerebro search failed (${exactResult.reason}).`);
+                if (isUpstreamFailure(result)) {
+                    console.error(`Cerebro ${isFallback ? 'fallback ' : ''}search failed (${result.reason}).`);
                     setSearchState(FAILURE_STATE);
                     return;
                 }
 
-                if (exactResult.status === 'success') {
-                    setSearchState({
-                        status: 'success',
-                        results: [...exactResult.data].reverse(),
-                        cerebroQuery: exactQuery,
-                        isFallback: false,
-                    });
-                    return;
-                }
-
-                // Exact match found nothing; widen to a partial match.
-                const fallbackQuery = createSearchQuery(searchText, 'or');
-                const fallbackResult = await fetchCerebroCards(fallbackQuery, abortController.signal);
-                if (!requestIsActive()) return;
-
-                if (isUpstreamFailure(fallbackResult)) {
-                    console.error(`Cerebro fallback search failed (${fallbackResult.reason}).`);
-                    setSearchState(FAILURE_STATE);
-                    return;
-                }
-
-                const found = fallbackResult.status === 'success' ? fallbackResult.data : [];
+                const found = listOrEmpty(result);
                 setSearchState({
                     status: found.length > 0 ? 'success' : 'empty',
                     results: [...found].reverse(),
-                    cerebroQuery: fallbackQuery,
-                    isFallback: found.length > 0,
+                    cerebroQuery,
+                    isFallback: isFallback && found.length > 0,
                 });
             } catch (error) {
                 // Only aborts reach here; every upstream problem is a typed result.
@@ -135,7 +115,8 @@ const Search: React.FC = () => {
             <Header miniLogo={true} />
             <SearchBar />
             <main>
-                {status === 'idle' && (
+                {searchProblem && <p role="alert" className={styles.error}>{searchProblem}</p>}
+                {status === 'idle' && !searchProblem && (
                     <p className={styles.idle}>
                         Enter a card name, rules text, or trait to search.
                     </p>
@@ -149,7 +130,7 @@ const Search: React.FC = () => {
                     </div>
                 )}
                 {status === 'success' && (
-                    <Results results={results} cerebroQuery={cerebroQuery} detailsEnabled={true} />
+                    <Results results={results} cerebroQuery={cerebroQuery} detailsEnabled={true} searchText={searchText} />
                 )}
                 {status === 'empty' && <NoResults />}
                 {status === 'error' && (

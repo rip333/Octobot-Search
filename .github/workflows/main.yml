@@ -44,6 +44,10 @@ jobs:
       - name: Test
         run: npm test
 
+      # Uses the Chrome already on the runner and local fixtures, never live Cerebro.
+      - name: Browser tests
+        run: npm run test:e2e
+
       # Builds the homepage against live Cerebro. A total upstream outage fails
       # the build on purpose: an empty homepage must never be cached as content.
       - name: Build

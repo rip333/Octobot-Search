@@ -35,7 +35,7 @@ contract.
 - [x] **P0 - Remove inert Tailwind remnants.** `src/globals.css` has no Tailwind layers, while
   `src/pages/search.tsx` still has four utility-class sites and `src/pages/_app.tsx` has one. Tailwind
   remains in PostCSS/configuration and `devDependencies` even though those selectors are not generated.
-- [ ] **P1 - Relevance is the default search ordering.** Search reverses Cerebro's result, then
+- [x] **P1 - Relevance is the default search ordering.** Previously search reversed Cerebro's result, then
   `filterAndSortCards` applies the default card-ID sort. Browse routes should retain their current
   deterministic ID default.
 
@@ -105,6 +105,9 @@ and reconciled.
 
 ### P1.1 - Default search relevance
 
+**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+`src/utils/searchRelevance.ts`.
+
 - Add a pure scorer over the cards already returned by Cerebro; do not change query matching or add a
   dependency.
 - Rank normalized exact full-name matches first, then name-prefix/name matches, subname matches, trait
@@ -119,6 +122,10 @@ and reconciled.
 
 ### P1.2 - Bound search input
 
+**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+`src/utils/searchText.ts`, using the proposed 200-character and 12-term limits. Quoted whitespace, which
+previously requested every official card, is now treated as blank.
+
 - Reject oversized input before an upstream request and show an actionable, accessible message.
 - Centralize the character and token limits beside tokenization so the UI and query builder cannot
   disagree; cover quoted tokens, Unicode, whitespace-only input, and direct pathological URLs.
@@ -126,6 +133,8 @@ and reconciled.
   tokens. Do not silently truncate because that changes user intent.
 
 ### P1.3 - Explain why a result matched
+
+**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
 
 - Reuse scorer metadata to show one short, plain-text matched excerpt from the highest-priority matching
   field, centered around the first match and bounded in length.
@@ -136,6 +145,9 @@ and reconciled.
 
 ### P1.4 - Put sort and filters in the URL
 
+**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
+
 - Define one canonical, compact query-string schema for sort, classifications, types, and traits on
   result routes. Keep the existing `query` search-text key.
 - Initialize UI state from validated URL values, update it with shallow routing, support back/forward,
@@ -145,6 +157,9 @@ and reconciled.
 
 ### P1.5 - Add a tiny browser regression suite
 
+**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+`npm run test:e2e`. Screenshot baselines were left out because they differ between Windows and Linux CI.
+
 - Add Playwright only for gaps jsdom cannot cover: homepage Classification/Type navigation, responsive
   wrapping/no horizontal overflow at 320 px and 375 px, keyboard focus visibility, and a small Axe scan.
 - Make fixtures deterministic and avoid live Cerebro/Merlin dependence in browser assertions.
@@ -152,6 +167,8 @@ and reconciled.
   turn this into broad cross-browser duplication of Vitest behavior.
 
 ### P1.6 - Privacy-safe search outcome measurement
+
+**Status:** Blocked on an owner decision. Search logging was also tabled by the owner on 2026-09-11.
 
 - Measure only outcome categories: strict versus fallback, empty, latency bucket, and result-count
   bucket. Never record search text, token content, or full URLs.
@@ -165,6 +182,8 @@ and reconciled.
 - Use the resulting evidence to decide whether typo tolerance/autocomplete should advance.
 
 ### P1.7 - Baseline response security headers
+
+**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
 
 - Add `nosniff`, a conservative Referrer Policy, a minimal Permissions Policy, and framing protection
   through `next.config.js`, following the installed Next.js 16 documentation.
@@ -194,7 +213,8 @@ deckbuilding/card-pool research, or custom-content and print creators.
 
 ## Queued design exploration - two parallel UI redesigns
 
-**Status:** Decided owner brief, 2026-10-07; execution queued; no design selected or implemented.
+**Status:** Both prototypes were built 2026-12-15 and await owner review; no design is selected. They are in
+`../redesign-attempts/a` and `../redesign-attempts/b`, each with `design/DESIGN_REPORT.md` and screenshots.
 Priority relative to the remaining search-quality roadmap is unassigned. Keep the current active
 slice unchanged. This is one bounded exploration slice with two isolated agent attempts, followed by
 owner review before integrating a chosen design.
@@ -220,17 +240,17 @@ dominate the experience.
 
 ### Ordered work
 
-- [ ] Inspect the current UI and confirm what existing pack/set categories and routes actually expose.
+- [x] Inspect the current UI and confirm what existing pack/set categories and routes actually expose.
   Read `AGENTS.md`, `CONTEXT.md`, `RUNNING.md`, relevant tests, and installed Next.js guides before code.
-- [ ] Prepare one shared brief and common representative fixtures/viewports for both agents. Cover
+- [x] Prepare one shared brief and common representative fixtures/viewports for both agents. Cover
   homepage browsing, search results, a hero/villain/pack collection, and card detail; include long names,
   dense lists, empty results, and unavailable/error states.
-- [ ] Launch exactly two redesign agents in parallel with isolated working directories based on the
+- [x] Launch exactly two redesign agents in parallel with isolated working directories based on the
   same baseline. Never let them edit the same application files or overwrite unrelated dirty work.
   Both follow the shared brief and independently choose their design approach. Suggested distinct
   directions are **A: CSS-first refinement of the current pillbox layout** and **B: reorganized catalog
   navigation using grouped pillboxes**; these directions are Proposed, not owner-selected designs.
-- [ ] Have each agent produce a runnable local prototype, desktop/mobile screenshots of the same
+- [x] Have each agent produce a runnable local prototype, desktop/mobile screenshots of the same
   flows, and a short explanation of navigation choices, structural changes, and tradeoffs. Each agent
   writes its report inside its own attempt directory; do not race to replace canonical `REPORT.md`.
 - [ ] Review both designs side by side with the owner. Record the selected design or requested hybrid
@@ -479,7 +499,7 @@ Rationale, dated vendor sources and owner guidance:
 
 ## Queued maintenance - measured performance audit
 
-**Status:** Decided backlog addition, 2026-10-13; execution queued, priority unassigned.
+**Status:** Audit completed 2026-12-15; results and the recommended follow-up are in `PERFORMANCE_AUDIT.md`.
 The owner requested this adapted audit after evaluating a generic pre-release performance checklist.
 Do not displace the current active slice or treat all checklist suggestions as required changes.
 
@@ -494,25 +514,25 @@ Canonical seams include `src/pages/index.tsx`, `src/pages/search.tsx`, `src/page
 
 ### Ordered audit work
 
-- [ ] Read current guidance, code and image-delivery decisions; preserve dirty work. Inspect without
+- [x] Read current guidance, code and image-delivery decisions; preserve dirty work. Inspect without
   editing application code. Classify the original checklist's suggestions as already implemented,
   applicable, conditional or inapplicable. No database/RLS, Supabase, AI streaming or background-job
   infrastructure should be introduced merely to satisfy the checklist.
-- [ ] Build and serve production mode using `npm run build` followed by `npm run start`, or use an
+- [x] Build and serve production mode using `npm run build` followed by `npm run start`, or use an
   already authorized preview. Record revision/dirty baseline, tool versions, routes, viewport, CPU and
   network throttling, data/result sizes and upstream health. A live-Cerebro build failure is a blocker
   to that baseline, not a passing build. Any new deployment requires separate owner authorization.
-- [ ] Run Lighthouse three times in mobile mode on home and two or three representative candidate
+- [x] Run Lighthouse three times in mobile mode on home and two or three representative candidate
   slow pages, including a large pack/results page and card detail. Record individual runs and medians
   for score, LCP, CLS, TBT and TTFB, plus transferred bytes/request counts. Keep test conditions
   consistent; distinguish cold browser loads from repeat visits and record CDN/ISR cache state where
   observable. Never present local cache headers as proof of hosted CDN hits.
-- [ ] Measure exact search, empty-exact to partial-match fallback, filtering/sorting, scrolling and
+- [x] Measure exact search, empty-exact to partial-match fallback, filtering/sorting, scrolling and
   opening a card on a throttled mobile profile. Record time to usable results separately from input
   responsiveness; a navigation Lighthouse score does not establish search speed or field INP.
   Inspect request waterfalls, image bytes/dimensions/readability and bundle composition, including
   icon/spinner imports. Mark unmeasured concerns as hypotheses, not verified defects.
-- [ ] Produce a ranked finding list with file, affected page/flow, reproducible evidence, expected
+- [x] Produce a ranked finding list with file, affected page/flow, reproducible evidence, expected
   benefit, cost/risk and proposed verification. Select one bounded optimization group for a separate
   implementation slice; stop the audit before application edits. Separate actual limitations from
   upstream latency outside our control. Multiple read-only reviewers are optional, not required.
@@ -554,3 +574,8 @@ Rationale and owner direction:
   limits, retries, cancellation, safe diagnostics, and typed errors.
 - MarvelCDB/deck features or prioritizing Merlin search/detail work before the primary-user decision.
 - Deployment, Vercel setting changes, staging, committing, or pushing unless the owner asks.
+
+## Queued initiative - Deckbuilder and play area
+
+**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed. One check is left for the
+owner: importing an exported deck into the simulator, which needs a login. See the plan.

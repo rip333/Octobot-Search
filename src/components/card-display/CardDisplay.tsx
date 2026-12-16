@@ -2,7 +2,8 @@ import { Card } from "@/models/Card";
 import CardImage from "../card-image/CardImage";
 import styles from './CardDisplay.module.css';
 import React, { useState } from "react";
-import { tokenizeCardRules } from "@/utils/cardRules";
+import Link from "next/link";
+import CardRulesText from "../card-rules-text/CardRulesText";
 
 interface CardProps {
     card: Card;
@@ -13,14 +14,6 @@ const printingKeyOf = (printing: Card['Printings'][number], index: number) =>
 
 const CardDisplay: React.FC<CardProps> = ({ card }) => {
     const [activePrintingKey, setActivePrintingKey] = useState<string | null>(null);
-
-    const applyCustomFontToBrackets = (text: string): React.ReactElement[] =>
-        tokenizeCardRules(text).map((token, index) => {
-            if (token.type === 'icon') {
-                return <span key={index} className={styles.championsIcon}>{token.value}</span>;
-            }
-            return <React.Fragment key={index}>{token.value}</React.Fragment>;
-        });
 
     const uniquePrintings = card.Printings.filter(printing => printing.UniqueArt);
     const usablePrintings = uniquePrintings.length > 0 ? uniquePrintings : card.Printings;
@@ -73,9 +66,12 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
                     {card.Traits && card.Traits.length > 0 && (
                         <p>Traits: {card.Traits.join(", ")}</p>
                     )}
-                    {card.Rules && <p>Rules: {applyCustomFontToBrackets(card.Rules)}</p>}
+                    {card.Rules && <p>Rules: <CardRulesText text={card.Rules} /></p>}
                     {packNumber && <p>Pack Number: {packNumber}</p>}
                     {flavor !== "" && (<p>Flavor: {flavor}</p>)}
+                    {card.Official && (
+                        <p><Link className={styles.playLink} href={{ pathname: '/play', query: { add: `/card/${card.Id}` } }}>Add to play area</Link></p>
+                    )}
                 </div>
             </div>
         </div>

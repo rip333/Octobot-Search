@@ -1,4 +1,5 @@
 import { Card } from '@/models/Card';
+import { CardRelevance, compareRelevance, createRelevanceScorer } from './searchRelevance';
 
 /**
  * Filtering and sorting for result lists.
@@ -9,7 +10,13 @@ import { Card } from '@/models/Card';
  * - A card missing the stat being sorted on always sorts last, in either direction.
  */
 
-export type CardSortKey = 'id' | 'name' | 'cost' | 'attack' | 'thwart' | 'health' | 'resource';
+const CARD_SORT_KEYS = ['relevance', 'id', 'name', 'cost', 'attack', 'thwart', 'health', 'resource'] as const;
+
+/** `relevance` applies only where there is search text; see `filterAndSortCards`. */
+export type CardSortKey = (typeof CARD_SORT_KEYS)[number];
+
+export const isCardSortKey = (value: string): value is CardSortKey =>
+  (CARD_SORT_KEYS as readonly string[]).includes(value);
 
 export interface CardFilterState {
   classifications: string[];
@@ -73,7 +80,7 @@ const compareCardIds = (a: string, b: string): number => {
   return numericDifference !== 0 ? numericDifference : matchA[2].localeCompare(matchB[2]);
 };
 
-const compareBySortKey = (a: Card, b: Card, sortBy: CardSortKey): number => {
+const compareBySortKey = (a: Card, b: Card, sortBy: Exclude<CardSortKey, 'relevance'>): number => {
   switch (sortBy) {
     case 'name':
       return a.Name.localeCompare(b.Name);
@@ -104,13 +111,30 @@ export const filterCards = (cards: Card[], filters: CardFilterState): Card[] =>
     && (filters.types.length === 0 || filters.types.includes(card.Type))
     && (filters.traits.length === 0 || filters.traits.some(trait => card.Traits?.includes(trait))));
 
-/** Pure: returns a new array and never mutates `cards`. */
-export const filterAndSortCards = (cards: Card[], filters: CardFilterState): Card[] =>
-  filterCards(cards, filters).sort((a, b) => {
-    const primary = compareBySortKey(a, b, filters.sortBy);
+const sortByRelevance = (cards: Card[], searchText: string): Card[] => {
+  const score = createRelevanceScorer(searchText);
+  // Scored once per card, not once per comparison.
+  return cards
+    .map((card): [Card, CardRelevance] => [card, score(card)])
+    .sort(([a, scoreA], [b, scoreB]) => compareRelevance(scoreA, scoreB) || compareCardIds(a.Id, b.Id))
+    .map(([card]) => card);
+};
+
+/**
+ * Pure: returns a new array and never mutates `cards`. Relevance without search
+ * text has nothing to rank by, so it falls back to card ID.
+ */
+export const filterAndSortCards = (cards: Card[], filters: CardFilterState, searchText = ''): Card[] => {
+  const matching = filterCards(cards, filters);
+  const { sortBy } = filters;
+  if (sortBy === 'relevance') return sortByRelevance(matching, searchText);
+
+  return matching.sort((a, b) => {
+    const primary = compareBySortKey(a, b, sortBy);
     // Stable, deterministic ordering for equal keys.
     return primary !== 0 ? primary : compareCardIds(a.Id, b.Id);
   });
+};
 
 export interface CardFacets {
   classifications: string[];

@@ -2,7 +2,8 @@
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetFakeRouter } from '@/__tests__/support/fakeRouter';
 import { Card } from '@/models/Card';
 import { CardSet, UnofficialCardSet } from '@/models/CardSet';
 import { CardPack } from '@/models/CardPack';
@@ -13,9 +14,8 @@ import Footer from './footer/Footer';
 import Header from './header/Header';
 import Results from './results/Results';
 
-vi.mock('next/router', () => ({
-  useRouter: () => ({ isReady: true, query: {}, push: vi.fn(), pathname: '/' }),
-}));
+vi.mock('next/router', () => import('@/__tests__/support/fakeRouter'));
+beforeEach(() => resetFakeRouter());
 
 const SETS: CardSet[] = [
   { Id: 'set-a', Name: 'Spider-Man', Type: 'Hero Set' },
