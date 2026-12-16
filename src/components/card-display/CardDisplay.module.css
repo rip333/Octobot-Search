@@ -1,58 +1,107 @@
-.cardDisplay {
-    color: white;
-    font-family: inherit;
-    padding: 24px;
-    width: 90%;
-    max-width: 100%;
-    box-sizing: border-box;
+.tabs {
     display: flex;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.tabs p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+}
+
+.tabList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.activeTab,
+.activeTab:hover {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+}
+
+.cardDisplay {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    justify-items: center;
 }
 
 .leftContent {
-    flex: 1;
-    text-align: right;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    justify-items: center;
+    width: 100%;
 }
 
 .rightContent {
-    flex: 2;
-    padding: 12px;
-}
-
-.tabs {
-    display: flex;
-    justify-content: center;
-    margin-bottom: 1rem;
     width: 100%;
-    color: white;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
-.tab:hover {
-    background-color: #e66b6b;
-}
-
-.activeTab {
-    font-weight: bold;
-    border-style: solid;
-}
-
-@media (max-width: 768px) {
+@media (min-width: 900px) {
     .cardDisplay {
-        flex-direction: column;
-        align-items: center; 
+        /* Art takes its natural width, upright or sideways; text takes the rest. */
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: var(--space-6);
+        align-items: start;
     }
 
     .leftContent {
-        text-align: center; 
-        flex: none; 
-        width: 100%; 
-    }
-
-    .rightContent {
-        flex: none; 
-        width: 100%; 
-        padding: 12px 0; 
+        grid-template-columns: auto;
+        width: auto;
     }
 }
 
-.playLink { color: #8ec5ff; }
+.rightContent h1 {
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-title);
+    font-weight: 800;
+    letter-spacing: -0.015em;
+}
+
+.subname {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-lg);
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.rightContent > p {
+    max-width: 62ch;
+    margin: var(--space-4) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+}
+
+/* Rules are what people open a card to read, so they get the largest body text. */
+.rightContent > p.rules {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-rule);
+}
+
+.rulesText {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--color-text);
+    font-size: 1.1875rem;
+    line-height: 1.6;
+    white-space: pre-line;
+}
+
+.value {
+    color: var(--color-text);
+}
+
+.flavor .value {
+    font-style: italic;
+}

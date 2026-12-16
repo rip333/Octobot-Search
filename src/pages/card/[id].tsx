@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { GetStaticPaths, GetStaticProps } from 'next';
 import { ParsedUrlQuery } from 'querystring';
 import { Card } from "@/models/Card";
@@ -7,6 +7,8 @@ import CardDisplay from "@/components/card-display/CardDisplay";
 import Footer from "@/components/footer/Footer";
 import PageMeta from '@/components/page-meta/PageMeta';
 import SearchBar from '@/components/search-bar/SearchBar';
+import sharedStyles from '@/styles/Shared.module.css';
+import { rememberCard } from '@/utils/recentCards';
 
 import { fetchCerebroCards } from '@/api/cerebro';
 import { OFFICIAL_ONLY, all, predicate, serializeCerebroQuery } from '@/api/cerebroQuery';
@@ -31,20 +33,26 @@ const cardDescription = (card: Card): string => {
   return `${heading}. ${card.Classification} ${card.Type}.`.trim();
 };
 
-const Page: React.FC<PageProps> = ({ card }) => (
-  <div>
-    <PageMeta
-      title={card.Subname ? `${card.Name} - ${card.Subname}` : card.Name}
-      description={cardDescription(card)}
-    />
-    <Header miniLogo={true} />
-    <SearchBar />
-    <main>
-      <CardDisplay card={card} />
-    </main>
-    <Footer />
-  </div>
-);
+const Page: React.FC<PageProps> = ({ card }) => {
+  useEffect(() => rememberCard(card), [card]);
+
+  return (
+    <div>
+      <PageMeta
+        title={card.Subname ? `${card.Name} - ${card.Subname}` : card.Name}
+        description={cardDescription(card)}
+      />
+      <div className={sharedStyles.masthead}>
+        <Header miniLogo={true} />
+        <SearchBar />
+      </div>
+      <main className={sharedStyles.page}>
+        <CardDisplay card={card} />
+      </main>
+      <Footer />
+    </div>
+  );
+};
 
 export const getStaticPaths: GetStaticPaths<Params> = async () => ({
   // Card pages are generated on demand; pre-rendering a fixed list would go

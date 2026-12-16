@@ -105,7 +105,7 @@ and reconciled.
 
 ### P1.1 - Default search relevance
 
-**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
 `src/utils/searchRelevance.ts`.
 
 - Add a pure scorer over the cards already returned by Cerebro; do not change query matching or add a
@@ -122,7 +122,7 @@ and reconciled.
 
 ### P1.2 - Bound search input
 
-**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
 `src/utils/searchText.ts`, using the proposed 200-character and 12-term limits. Quoted whitespace, which
 previously requested every official card, is now treated as blank.
 
@@ -134,7 +134,7 @@ previously requested every official card, is now treated as blank.
 
 ### P1.3 - Explain why a result matched
 
-**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
 
 - Reuse scorer metadata to show one short, plain-text matched excerpt from the highest-priority matching
   field, centered around the first match and bounded in length.
@@ -145,7 +145,7 @@ previously requested every official card, is now treated as blank.
 
 ### P1.4 - Put sort and filters in the URL
 
-**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
 Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 
 - Define one canonical, compact query-string schema for sort, classifications, types, and traits on
@@ -157,7 +157,7 @@ Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 
 ### P1.5 - Add a tiny browser regression suite
 
-**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
 `npm run test:e2e`. Screenshot baselines were left out because they differ between Windows and Linux CI.
 
 - Add Playwright only for gaps jsdom cannot cover: homepage Classification/Type navigation, responsive
@@ -168,7 +168,7 @@ Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 
 ### P1.6 - Privacy-safe search outcome measurement
 
-**Status:** Blocked on an owner decision. Search logging was also tabled by the owner on 2026-09-11.
+**Status:** Declined for now by the owner, 2026-12-16. Search logging was also tabled on 2026-09-11.
 
 - Measure only outcome categories: strict versus fallback, empty, latency bucket, and result-count
   bucket. Never record search text, token content, or full URLs.
@@ -183,24 +183,25 @@ Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 
 ### P1.7 - Baseline response security headers
 
-**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed.
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
 
 - Add `nosniff`, a conservative Referrer Policy, a minimal Permissions Policy, and framing protection
   through `next.config.js`, following the installed Next.js 16 documentation.
 - Add configuration tests and verify headers against the built local server. Do not introduce a broad
   Content Security Policy without separately inventorying every required source.
 
-### P2 - Product expansion, pending primary-user decision
+### P2 - Product expansion
 
-- Searchable collection lists, recently viewed cards, and local-only favorites.
+**Decided by the owner, 2026-12-16:** quick tabletop lookup comes first.
+
+- [x] Searchable collection lists and recently viewed cards (2026-12-16).
+- [ ] Local-only favorites.
 - Official-quality detail pages for unofficial/Merlin cards, including safely tokenized/formatted rules
   text and stable front/back identity.
 - Replace the one-use `react-spinners` dependency with an accessible CSS loader.
 - Run a controlled TypeScript 5.9 and Vercel-package refresh. Do not jump to TypeScript 7 or ESLint 10
   until the installed Next.js release explicitly supports the combination.
 
-Before ordering these items, the owner must choose the primary experience: quick tabletop/rules lookup,
-deckbuilding/card-pool research, or custom-content and print creators.
 
 ### P3 - Conditional local index
 
@@ -213,8 +214,9 @@ deckbuilding/card-pool research, or custom-content and print creators.
 
 ## Queued design exploration - two parallel UI redesigns
 
-**Status:** Both prototypes were built 2026-12-15 and await owner review; no design is selected. They are in
-`../redesign-attempts/a` and `../redesign-attempts/b`, each with `design/DESIGN_REPORT.md` and screenshots.
+**Status:** The owner chose a mix on 2026-12-16 and it is implemented: A's design, plus B's set and pack names,
+previous and next links, and no bulk prefetching. On branch `feature/search-deckbuilder-play`; not merged.
+The prototypes remain in `../redesign-attempts/`.
 Priority relative to the remaining search-quality roadmap is unassigned. Keep the current active
 slice unchanged. This is one bounded exploration slice with two isolated agent attempts, followed by
 owner review before integrating a chosen design.
@@ -253,7 +255,7 @@ dominate the experience.
 - [x] Have each agent produce a runnable local prototype, desktop/mobile screenshots of the same
   flows, and a short explanation of navigation choices, structural changes, and tradeoffs. Each agent
   writes its report inside its own attempt directory; do not race to replace canonical `REPORT.md`.
-- [ ] Review both designs side by side with the owner. Record the selected design or requested hybrid
+- [x] Review both designs side by side with the owner. Record the selected design or requested hybrid
   as a new decision, then create a separate bounded integration slice. Stop before adopting either
   design into the main application.
 
@@ -281,7 +283,7 @@ without owner review.
 
 ## Proposed separate initiative - Octobot Brain
 
-**Status:** Proposed; priority unassigned; not part of the active Octobot Search implementation slice.
+**Status:** Proposed; deferred by the owner, 2026-12-16; not part of the active Octobot Search implementation slice.
 
 Create a separate `octobot-brain` repository for a local-first Marvel Champions rules expert. Once the
 repository exists, move its executable checklist into that repository's own `TODO.md`; retain only a
@@ -468,6 +470,9 @@ Deploys, cold regions and eviction may cause additional reads. Do not describe C
   resolves them. Current production audit is clean on Next 16.4 / Axios 1.20 (2026-10-10).
   Follow-up review fix rejects structurally incomplete raster files before cacheable success;
   success fixtures now contain complete locally generated images. See `RUNNING.md`.
+  **Production check, 2026-12-16:** this endpoint is already live on `main`. One image returned MISS, then HIT
+  twice from a client without cookies, with the documented cache headers. Not checked: 404 expiry, cold
+  regions, or account quota.
 - [ ] After separately authorized preview deployment, prove ordinary repeated GETs show a Vercel CDN HIT,
   browser reload/navigation can use cached bytes, and a second client reuses the shared cached response.
   Verify real MIME/body size, 404 expiry, cache keys and cold-region behavior with bounded requests.
@@ -577,5 +582,5 @@ Rationale and owner direction:
 
 ## Queued initiative - Deckbuilder and play area
 
-**Status:** Implemented and verified locally, 2026-12-15. Not committed or deployed. One check is left for the
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged. One check is left for the
 owner: importing an exported deck into the simulator, which needs a login. See the plan.

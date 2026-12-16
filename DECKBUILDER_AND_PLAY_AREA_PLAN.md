@@ -1,6 +1,6 @@
 # Deckbuilder and play area plan
 
-**Status:** S1, D1-D3 and P1-P4 are implemented and verified locally, 2026-12-15. Not committed or deployed.
+**Status:** S1, D1-D3 and P1-P4 are implemented and verified, 2026-12-15. On a branch; not merged.
 The simulator format check below is still open, because the import box needs the owner's login.
 
 Differences from this plan, as built:

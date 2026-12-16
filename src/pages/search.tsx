@@ -9,6 +9,7 @@ import Loading from '@/components/loading/Loading';
 import Footer from '@/components/footer/Footer';
 import PageMeta from '@/components/page-meta/PageMeta';
 import SearchBar from '@/components/search-bar/SearchBar';
+import sharedStyles from '@/styles/Shared.module.css';
 import { isUpstreamFailure, listOrEmpty } from '@/api/result';
 import { searchCards } from '@/searchCards';
 import { checkSearchText } from '@/utils/searchText';
@@ -112,9 +113,11 @@ const Search: React.FC = () => {
                 description="Search official Marvel Champions cards by name, rules text, or trait."
                 noIndex
             />
-            <Header miniLogo={true} />
-            <SearchBar />
-            <main>
+            <div className={sharedStyles.masthead}>
+                <Header miniLogo={true} />
+                <SearchBar />
+            </div>
+            <main className={sharedStyles.page}>
                 {searchProblem && <p role="alert" className={styles.error}>{searchProblem}</p>}
                 {status === 'idle' && !searchProblem && (
                     <p className={styles.idle}>

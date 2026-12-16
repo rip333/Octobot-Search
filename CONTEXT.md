@@ -48,6 +48,12 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - `src/play/table.ts` — the play area's state. Every change goes through `applyAction`; a randomized test
   proves no action loses or duplicates a card. `importCards.ts` turns a page, deck, or list into piles.
 - `src/pages/api/browse/merlin/[pack].ts` — one community set for `/play`, as Merlin blocks browser calls.
+- `src/globals.css` — the color, spacing, and type tokens. Use them instead of raw values;
+  `src/utils/contrast.ts` mirrors the colors and its test fails if they differ.
+- `src/utils/catalogStore.ts`, `src/utils/collectionPlace.ts` — set and pack names and neighbors for collection and
+  card pages. They reuse the homepage's lists, or its static Next data file, so no page adds a Cerebro query.
+- `src/utils/recentCards.ts` — the last ten cards opened, kept in this browser only.
+- Links to collections set `prefetch={false}`. The homepage has hundreds, and each prefetch can cost a Cerebro query.
 - `e2e/` — Playwright checks jsdom cannot do, run offline against fixtures with `npm run test:e2e`.
 - `src/merlin-adapter.ts` — maps `MerlinCard`/`MerlinPack` onto the shared `Card`/`CardSet` shapes.
 - `scripts/` — local automation; see `scripts/README.md`.

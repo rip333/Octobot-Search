@@ -5,6 +5,8 @@
  * because contrast is a property of what the eye actually sees.
  */
 
+import { CARD_CLASSIFICATIONS } from './cardVocabulary';
+
 export type Rgb = readonly [number, number, number];
 
 export const parseHex = (hex: string): Rgb => {
@@ -53,8 +55,38 @@ export const contrastRatio = (a: Rgb, b: Rgb): number => {
 export const AA_NORMAL_TEXT = 4.5;
 export const AA_LARGE_TEXT = 3;
 
-export const PAGE_BACKGROUND = parseHex('#001126');
-export const TEXT_ON_DARK = parseHex('#ffffff');
+/**
+ * The color tokens in `src/globals.css`, by the name after `--color-`.
+ * The contrast test compares this with the stylesheet, so neither can drift.
+ */
+export const PALETTE = {
+  page: '#001126',
+  surface: '#071f3d',
+  rule: '#23426b',
+  pill: '#10305a',
+  'pill-border': '#31588a',
+  text: '#f1f6fb',
+  'text-muted': '#a9bdd3',
+  accent: '#8fd8f0',
+  'on-accent': '#001126',
+  action: '#cf1620',
+  'action-hover': '#a90f18',
+  'on-action': '#ffffff',
+  notice: '#ffd873',
+  field: '#ffffff',
+  'on-field': '#14202e',
+  'field-hint': '#566575',
+  focus: '#ffffff',
+} as const;
+
+export const PAGE_BACKGROUND = parseHex(PALETTE.page);
+
+const pair = (
+  name: string,
+  foreground: keyof typeof PALETTE,
+  background: keyof typeof PALETTE,
+  minimum: number = AA_NORMAL_TEXT,
+) => ({ name, foreground: parseHex(PALETTE[foreground]), background: parseHex(PALETTE[background]), minimum });
 
 /**
  * Every foreground/background pair the UI declares, so a palette edit that
@@ -68,58 +100,28 @@ export const UI_COLOR_PAIRS: ReadonlyArray<{
   background: Rgb;
   minimum: number;
 }> = [
-  {
-    name: 'body text on page background (globals.css)',
-    foreground: TEXT_ON_DARK,
-    background: PAGE_BACKGROUND,
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'results count, white 70% (Results.module.css .resultsCount)',
-    foreground: blend(TEXT_ON_DARK, 0.7, PAGE_BACKGROUND),
-    background: PAGE_BACKGROUND,
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'filter hint, white 80% (FilterOptions.module.css .filterHint)',
-    foreground: blend(TEXT_ON_DARK, 0.8, PAGE_BACKGROUND),
-    background: PAGE_BACKGROUND,
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'chip label (FilterOptions.module.css .chip)',
-    foreground: TEXT_ON_DARK,
-    background: parseHex('#2d3748'),
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'active chip label (FilterOptions.module.css .chipActive)',
-    foreground: TEXT_ON_DARK,
-    background: parseHex('#4a5568'),
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'filter badge and clear-all (FilterOptions.module.css)',
-    foreground: TEXT_ON_DARK,
-    background: parseHex('#c53030'),
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'browse link label (Shared.module.css .redButton over page)',
-    foreground: TEXT_ON_DARK,
-    background: blend(parseHex('#ed1d24'), 0x79 / 255, PAGE_BACKGROUND),
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'unavailable notice (Browse.module.css .unavailable)',
-    foreground: parseHex('#ffd873'),
-    background: blend(parseHex('#000000'), 0.35, PAGE_BACKGROUND),
-    minimum: AA_NORMAL_TEXT,
-  },
-  {
-    name: 'focus ring against page background',
-    foreground: TEXT_ON_DARK,
+  pair('body text on page background (globals.css)', 'text', 'page'),
+  pair('muted text: group counts, match excerpts, card facts (several modules)', 'text-muted', 'page'),
+  pair('filter hint on the panel (FilterOptions.module.css .filterHint)', 'text-muted', 'surface'),
+  pair('filter group label on the panel (FilterOptions.module.css .filterGroupLabel)', 'text', 'surface'),
+  pair('missing-art card name (CardImage.module.css .fallback)', 'text', 'surface'),
+  pair('pill label (Shared.module.css .pill, FilterOptions.module.css .chip)', 'text', 'pill'),
+  pair('filter button chevron (FilterOptions.module.css .chevron)', 'text-muted', 'pill'),
+  pair('pill label under the pointer (Shared.module.css .pill:hover)', 'on-action', 'action'),
+  pair('pill label while pressed (Shared.module.css .pill:active)', 'on-action', 'action-hover'),
+  pair('selected chip, printing, and source (FilterOptions, CardDisplay, Browse)', 'on-accent', 'accent'),
+  pair('text links: jump row, footer, clear all', 'accent', 'page'),
+  pair('search button (SearchBar.module.css .searchButton)', 'on-action', 'action'),
+  pair('search text (SearchBar.module.css input)', 'on-field', 'field'),
+  pair('search placeholder (SearchBar.module.css ::placeholder)', 'field-hint', 'field'),
+  pair('notices (Browse .unavailable, search .fallbackNotice, SearchBar .problem)', 'notice', 'page'),
+  pair('focus ring against page background', 'focus', 'page', AA_LARGE_TEXT),
+  pair('focus ring against the filter panel', 'focus', 'surface', AA_LARGE_TEXT),
+  pair('selected chip against the filter panel', 'accent', 'surface', AA_LARGE_TEXT),
+  ...CARD_CLASSIFICATIONS.map(({ name, color }) => ({
+    name: `${name} pill border against the page (Shared.module.css .aspectPill)`,
+    foreground: parseHex(color),
     background: PAGE_BACKGROUND,
     minimum: AA_LARGE_TEXT,
-  },
+  })),
 ];

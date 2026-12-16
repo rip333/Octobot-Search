@@ -1,115 +1,110 @@
-/* Results.module.css */
+/*
+ * The container query makes card size depend on the space the list really has.
+ * --card-width is read by CardImage.module.css.
+ */
 .resultsContainer {
-  background-color: inherit;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  color: black;
-  text-align: center;
+    container-type: inline-size;
 }
 
-.exportButton {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background-color: #2d5016;
-  color: white;
-  border: 2px solid rgba(139, 195, 74, 0.4);
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 600;
-  font-family: inherit;
-  transition: all 0.2s;
+.toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
 }
 
-.exportButton:hover {
-  background-color: #3d6b1f;
-  border-color: #8bc34a;
-}
-
-.apiButton {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background-color: #1e3a5f;
-  color: white;
-  border: 2px solid rgba(100, 149, 237, 0.4);
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 600;
-  font-family: inherit;
-  transition: all 0.2s;
-}
-
-.apiButton:hover {
-  background-color: #2c5282;
-  border-color: #6495ed;
-}
-
-/* Results Count */
 .resultsCount {
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.7);
-  margin: 8px 0;
-  font-weight: 500;
+    grid-row: 1;
+    font-size: var(--text-lg);
+    font-weight: 700;
 }
 
-/* Legacy styles */
-.NoResults {
-  font-family: inherit;
-  font-size: x-large;
-  font-weight: 300;
-  color: rgb(224, 224, 224);
-}
-
-.NoResults img {
-  width: 10%;
-  filter: grayscale(50%);
+@container (min-width: 620px) {
+    .toolbar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+    }
 }
 
 .resultsList {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  list-style: none;
-  padding: 0;
-  margin: 12px 0 0;
+    --card-gap: 12px;
+    --card-width: calc((100cqw - var(--card-gap)) / 2 - 0.1px);
+    --scheme-width: 100cqw;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-4) var(--card-gap);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+@container (min-width: 620px) {
+    .resultsList {
+        --card-gap: 24px;
+        /* Schemes keep the same scale as upright cards, as they do on the table. */
+        --scheme-width: calc(var(--card-width) * 515 / 365);
+        gap: var(--space-5) var(--card-gap);
+    }
+}
+
+@container (min-width: 900px) {
+    .resultsList {
+        --card-width: calc((100cqw - 2 * var(--card-gap)) / 3 - 0.1px);
+    }
 }
 
 .resultItem {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+    display: flex;
+    flex-direction: column;
+}
+
+.resultItem a {
+    border-radius: 18px;
 }
 
 /* Why a search result matched. `contain` keeps long text from widening the card. */
 .match {
-  contain: inline-size;
-  align-self: stretch;
-  margin: 0 12px 12px;
-  color: rgba(255, 255, 255, 0.8);
-  font-size: 0.85rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+    contain: inline-size;
+    margin: var(--space-2) var(--space-1) 0;
+    color: var(--color-text);
+    font-size: var(--text-md);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .matchLabel {
-  font-weight: 700;
+    color: var(--color-text-muted);
+    font-weight: 700;
 }
 
-.resultItem a:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: -6px;
-  border-radius: 1.65rem;
-}
-
-/* Utility Buttons - Bottom of page */
+/* Data tools sit after the cards and stay quiet. */
 .utilityButtons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding-block-start: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-rule);
+}
+
+.utility {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--pill-height);
+    padding: 5px 13px;
+    border: 1px solid var(--color-pill-border);
+    border-radius: var(--pill-radius);
+    background-color: transparent;
+    color: var(--color-text);
+    font-size: var(--text-md);
+    font-weight: 600;
+    line-height: 1.3;
+    text-decoration: none;
+}
+
+.utility:hover {
+    border-color: var(--color-accent);
 }

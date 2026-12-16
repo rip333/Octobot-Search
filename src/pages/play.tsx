@@ -6,6 +6,7 @@ import Header from '@/components/header/Header';
 import Loading from '@/components/loading/Loading';
 import PageMeta from '@/components/page-meta/PageMeta';
 import ToolNav from '@/components/tool-nav/ToolNav';
+import sharedStyles from '@/styles/Shared.module.css';
 
 /** Carries the card catalog, so it loads with this page only, in the browser only. */
 const PlayArea = dynamic(() => import('@/components/play/PlayArea'), { ssr: false, loading: () => <Loading /> });
@@ -26,8 +27,10 @@ const PlayPage: React.FC = () => {
   return (
     <div>
       <PageMeta title="Play area" description="A table in your browser for playing Marvel Champions solo, with up to five hands." />
-      <Header miniLogo={true} />
-      <ToolNav />
+      <div className={sharedStyles.masthead}>
+        <Header miniLogo={true} />
+        <ToolNav />
+      </div>
       <main>{link === undefined ? <Loading /> : <PlayArea initialLink={link} />}</main>
       <Footer />
     </div>

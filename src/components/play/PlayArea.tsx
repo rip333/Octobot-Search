@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { readStored, writeStored } from '@/deck/storage';
+import { readStored, writeStored } from '@/utils/browserStorage';
 import {
   Action, CARD_HEIGHT, CARD_WIDTH, Destination, Stack, Table, counterPosition, findPile, historyReducer, parseTable,
   startHistory, topCard, visibleSide,
@@ -95,7 +95,8 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   // Leaving for another page of this site does not fire `pagehide`.
   const latest = useRef(table);
-  useEffect(() => { latest.current = table; }, [table]);
+  // A layout effect, so fitting the view below already sees cards that were just added.
+  useLayoutEffect(() => { latest.current = table; }, [table]);
   useEffect(() => () => { writeStored(TABLE_KEY, latest.current); }, []);
 
   /* ---------- View ---------- */
@@ -470,6 +471,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
       <div
         ref={surface}
+        data-surface
         className={styles.surface}
         data-panning={drag?.kind === 'pan' || undefined}
         role="region"

@@ -59,6 +59,17 @@ test('a filtered page sends exactly the cards it shows', async ({ page }) => {
   await expect(stack(page, 'Plain Ally')).toHaveCount(1);
 });
 
+test('a first import is shown whole', async ({ page }) => {
+  await page.goto('/play');
+  await addCards(page, COLLECTION);
+  const surface = (await page.locator('[data-stack]').first().locator('xpath=ancestor::*[@data-surface]').boundingBox())!;
+  for (const card of await page.locator('[data-stack]').all()) {
+    const box = (await card.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(surface.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(surface.y + surface.height);
+  }
+});
+
 test('cards move between the table, hands and piles, and undo returns them', async ({ page }) => {
   await page.goto('/play');
   await addCards(page, '/card/90001');

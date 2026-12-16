@@ -3,16 +3,16 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 185px);
+  height: calc(100dvh - 190px);
   min-height: 620px;
   padding: 0 12px 12px;
   color: #ffffff;
 }
 
-.play button { min-height: 34px; margin: 0; background-color: #2d3748; }
-.play button:hover:not(:disabled) { background-color: #4a5568; }
+.play button { min-height: 34px; margin: 0; background-color: var(--color-pill); }
+.play button:hover:not(:disabled) { background-color: var(--color-pill-border); }
 .play button:disabled { opacity: 0.45; cursor: not-allowed; }
-.play button[aria-pressed='true'] { background-color: #ffffff; color: #001126; font-weight: 700; }
+.play button[aria-pressed='true'] { background-color: var(--color-accent); color: var(--color-on-accent); font-weight: 700; }
 
 .play input,
 .play select,
@@ -22,15 +22,15 @@
   padding: 5px 8px;
   border: 1px solid #6b7c93;
   border-radius: 5px;
-  background-color: #0d2340;
+  background-color: var(--color-surface);
   color: #ffffff;
   font: inherit;
   font-size: 0.85rem;
 }
 
-.play textarea::placeholder { color: #a9b8cb; }
+.play textarea::placeholder { color: var(--color-text-muted); }
 
-.problem { margin: 4px 0; color: #facc15; }
+.problem { margin: 4px 0; color: var(--color-notice); }
 
 /* ---------- Above the table ---------- */
 
@@ -39,7 +39,7 @@
 .addCards { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; flex: 1 1 340px; max-width: 560px; }
 .addCards > label { grid-column: 1 / -1; font-size: 0.85rem; font-weight: 700; }
 .addCards textarea { width: 100%; resize: vertical; }
-.play .addCards button { background-color: #c5161d; font-weight: 700; }
+.play .addCards button { border-color: var(--color-action); border-radius: var(--radius); background-color: var(--color-action); font-weight: 700; }
 .addCards p { grid-column: 1 / -1; margin: 0; font-size: 0.85rem; }
 .choices { grid-column: 1 / -1; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
 .choices label { display: grid; gap: 2px; font-size: 0.85rem; }
@@ -57,7 +57,7 @@
   min-height: 220px;
   /* Not `hidden`, which still scrolls when a card near the edge takes focus. */
   overflow: clip;
-  border: 1px solid #23395a;
+  border: 1px solid var(--color-rule);
   border-radius: 8px;
   background-color: #0b1c33;
   touch-action: none;
@@ -66,12 +66,12 @@
 }
 .surface[data-panning] { cursor: grabbing; }
 
-.emptyTable { position: absolute; inset: 40% 16px auto; margin: 0; color: #c4cfdd; text-align: center; }
+.emptyTable { position: absolute; inset: 40% 16px auto; margin: 0; color: var(--color-text-muted); text-align: center; }
 .world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; }
 
 .stack { position: absolute; top: 0; left: 0; border-radius: 7px; cursor: pointer; -webkit-touch-callout: none; }
 .stack[data-pile] { box-shadow: 3px 3px 0 #51647f, 6px 6px 0 #33465f; }
-.stack[aria-pressed='true'] { outline: 4px solid #facc15; outline-offset: 2px; }
+.stack[aria-pressed='true'] { outline: 4px solid var(--color-notice); outline-offset: 2px; }
 .stack:focus-visible { outline: 4px solid #ffffff; outline-offset: 2px; }
 .stack[data-dragged],
 .counter[data-dragged] { pointer-events: none; opacity: 0.85; }
@@ -79,7 +79,7 @@
 .art,
 .back,
 .missing { display: block; box-sizing: border-box; width: 100%; height: 100%; border-radius: 7px; }
-.art { object-fit: cover; background-color: #14304f; pointer-events: none; }
+.art { object-fit: cover; background-color: var(--color-pill); pointer-events: none; }
 .back {
   border: 6px solid #e2e8f0;
   background: repeating-linear-gradient(45deg, #1d4e89 0 9px, #173f70 9px 18px);
@@ -90,7 +90,7 @@
   justify-content: center;
   padding: 8px;
   border: 1px solid #6b7c93;
-  background-color: #14304f;
+  background-color: var(--color-pill);
   color: #ffffff;
   text-align: center;
   font-size: 0.85rem;
@@ -131,23 +131,23 @@
 .counter[data-kind='health'] { background-color: #14532d; }
 .play .counter button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 14px; background-color: #001126; font-size: 1rem; }
 
-.box { position: fixed; z-index: 4; border: 2px dashed #facc15; pointer-events: none; }
+.box { position: fixed; z-index: 4; border: 2px dashed var(--color-notice); pointer-events: none; }
 .ghost { position: fixed; z-index: 6; aspect-ratio: 126 / 176; transform: translate(-50%, -50%); opacity: 0.85; pointer-events: none; }
 
 /* ---------- Hands ---------- */
 
-.tray { margin-top: 8px; padding: 8px; border: 1px solid #23395a; border-radius: 8px; background-color: #0d2340; }
+.tray { margin-top: 8px; padding: 8px; border: 1px solid var(--color-rule); border-radius: 8px; background-color: var(--color-surface); }
 .trayBar,
 .handTabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .trayBar { justify-content: space-between; }
 .handTabs { margin-right: auto; }
 /* As tall as a hand of cards, so the first draw does not resize the table. */
-.emptyHand { box-sizing: border-box; min-height: 145px; margin: 0; padding-top: 18px; color: #c4cfdd; font-size: 0.9rem; }
+.emptyHand { box-sizing: border-box; min-height: 145px; margin: 0; padding-top: 18px; color: var(--color-text-muted); font-size: 0.9rem; }
 
 .hand { display: flex; gap: 6px; margin: 8px 0 0; padding: 4px; overflow-x: auto; list-style: none; }
 .hand li { flex: 0 0 auto; }
 .hand li[data-dragged] { opacity: 0.3; }
-.play .hand button { width: 92px; height: 129px; padding: 0; background: none; touch-action: pan-x; user-select: none; -webkit-touch-callout: none; }
+.play .hand button { width: 92px; height: 129px; padding: 0; border: 0; border-radius: 7px; background: none; touch-action: pan-x; user-select: none; -webkit-touch-callout: none; }
 .hand .art { object-fit: contain; }
 
 /* ---------- Menus and overlays ---------- */
@@ -166,17 +166,17 @@
   padding: 10px;
   border: 1px solid #6b7c93;
   border-radius: 10px;
-  background-color: #0d2340;
+  background-color: var(--color-surface);
   box-shadow: 0 10px 40px #000000;
 }
 .menu fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 4px 0 0; border: 0; }
-.menu legend { padding: 0; color: #c4cfdd; font-size: 0.8rem; font-weight: 700; }
+.menu legend { padding: 0; color: var(--color-text-muted); font-size: 0.8rem; font-weight: 700; }
 .menu label { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; }
 .menu input { width: 72px; }
 
-.dialog { box-sizing: border-box; width: min(900px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); padding: 0 14px 14px; border: 1px solid #6b7c93; border-radius: 10px; background-color: #0d2340; color: #ffffff; }
+.dialog { box-sizing: border-box; width: min(900px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); padding: 0 14px 14px; border: 1px solid #6b7c93; border-radius: 10px; background-color: var(--color-surface); color: #ffffff; }
 .dialog::backdrop { background-color: rgba(0, 0, 0, 0.6); }
-.dialogBar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0; background-color: #0d2340; }
+.dialogBar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0; background-color: var(--color-surface); }
 .dialogBar strong { margin-right: auto; }
 .pileList { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .pileList li { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; }
@@ -184,7 +184,7 @@
 .pileList .missing { height: 210px; object-fit: contain; }
 .pileList div { display: flex; flex-wrap: wrap; gap: 4px; }
 
-.play .enlarged { position: fixed; z-index: 9; top: 50%; right: 16px; padding: 0; transform: translateY(-50%); background: none; }
+.play .enlarged { position: fixed; z-index: 9; top: 50%; right: 16px; padding: 0; border: 0; border-radius: 7px; transform: translateY(-50%); background: none; }
 .enlarged .art,
 .enlarged .missing { width: auto; height: min(78dvh, 640px); max-width: calc(100vw - 32px); object-fit: contain; }
 .enlarged .art[data-orientation='landscape'] { height: auto; width: min(80vw, 640px); }

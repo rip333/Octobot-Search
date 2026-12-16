@@ -9,7 +9,7 @@ import {
     toggleValue,
 } from '@/utils/cardFilters';
 import { clearedFilters } from '@/utils/filterQuery';
-import { Funnel, SortAscending } from "@phosphor-icons/react";
+import { Funnel } from "@phosphor-icons/react";
 
 interface FilterOptionsProps {
     facets: CardFacets;
@@ -56,8 +56,7 @@ const FilterOptions: React.FC<FilterOptionsProps> = ({ facets, canSortByRelevanc
     return (
         <div className={styles.container}>
             <div className={styles.quickFiltersBar}>
-                <div className={styles.quickFilterItem} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <SortAscending size={18} weight="bold" aria-hidden="true" />
+                <div className={styles.quickFilterItem}>
                     <label htmlFor="sort-select" className={styles.quickLabel}>Sort:</label>
                     <select
                         id="sort-select"
@@ -78,7 +77,6 @@ const FilterOptions: React.FC<FilterOptionsProps> = ({ facets, canSortByRelevanc
                     className={styles.advancedFiltersToggle}
                     onClick={() => setAdvancedFiltersOpen(!advancedFiltersOpen)}
                     aria-expanded={advancedFiltersOpen}
-                    style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
                 >
                     <Funnel size={16} weight="bold" aria-hidden="true" />
                     <span>Filters</span>

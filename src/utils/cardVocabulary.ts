@@ -1,12 +1,13 @@
+/** Aspect colors follow the printed cards, softened to at least 3:1 against the page. */
 export const CARD_CLASSIFICATIONS = [
-  { name: 'Aggression', color: 'red' },
-  { name: 'Justice', color: 'yellow' },
-  { name: 'Leadership', color: 'blue' },
-  { name: 'Protection', color: 'green' },
-  { name: 'Pool', color: 'pink' },
-  { name: 'Basic', color: 'grey' },
-  { name: 'Hero', color: 'white' },
-  { name: 'Encounter', color: 'purple' },
+  { name: 'Aggression', color: '#f0686b' },
+  { name: 'Justice', color: '#e8c94a' },
+  { name: 'Leadership', color: '#5aa5ee' },
+  { name: 'Protection', color: '#55b978' },
+  { name: 'Pool', color: '#f09ac4' },
+  { name: 'Basic', color: '#9fb0c0' },
+  { name: 'Hero', color: '#f1f6fb' },
+  { name: 'Encounter', color: '#b08ae0' },
 ] as const;
 
 export const CARD_TYPES = [

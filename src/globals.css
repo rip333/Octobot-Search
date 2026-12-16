@@ -1,42 +1,126 @@
-/* styles/globals.css */
+/*
+ * Design tokens. Every component reads color, spacing, and type from here.
+ *
+ * Three color roles carry the interface, all taken from the Octobot logo:
+ *   navy  - the ground, the pills, and the rules between groups
+ *   ice   - "this is selected", and plain text links
+ *   red   - "this does something": search, and the link under the pointer
+ *
+ * src/utils/contrast.ts mirrors the palette, and its test fails if they differ.
+ */
+:root {
+    --color-page: #001126;
+    --color-surface: #071f3d;
+    --color-rule: #23426b;
+    --color-pill: #10305a;
+    --color-pill-border: #31588a;
+    --color-text: #f1f6fb;
+    --color-text-muted: #a9bdd3;
+    --color-accent: #8fd8f0;
+    --color-on-accent: #001126;
+    --color-action: #cf1620;
+    --color-action-hover: #a90f18;
+    --color-on-action: #ffffff;
+    --color-notice: #ffd873;
+    --color-field: #ffffff;
+    --color-on-field: #14202e;
+    --color-field-hint: #566575;
+    --color-focus: #ffffff;
+
+    --text-sm: 0.8125rem;
+    --text-md: 0.9375rem;
+    --text-lg: 1.0625rem;
+    --text-xl: 1.375rem;
+    --text-title: clamp(1.625rem, 1.2rem + 1.8vw, 2.25rem);
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 40px;
+
+    /* Half of --pill-height: a one-line pill is fully round, a wrapped one stays tidy. */
+    --pill-height: 32px;
+    --pill-radius: 16px;
+    --radius: 8px;
+
+    /* Three full-size 365px cards plus gaps, so text and card columns share both edges. */
+    --page-width: 1143px;
+    --page-gutter: 16px;
+    /* The column that names a pill group, on the homepage and in the filter panel. */
+    --label-column: 168px;
+}
+
+@media (min-width: 768px) {
+    :root {
+        --page-gutter: 32px;
+    }
+}
+
+/* Fingers need more than a mouse pointer does. */
+@media (pointer: coarse) {
+    :root {
+        --pill-height: 36px;
+        --pill-radius: 18px;
+    }
+}
+
+html {
+    /* Keeps jump targets and focused links clear of the sticky group labels. */
+    scroll-padding-top: 64px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 body {
     margin: 0;
     padding: 0;
     font-family: var(--font-manrope, sans-serif), -apple-system, BlinkMacSystemFont, 'AvenirNextLtPro';
+    font-size: 1rem;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background-color: #001126;
-    justify-content: center;
+    color: var(--color-text);
+    background-color: var(--color-page);
 }
 
+a {
+    color: var(--color-accent);
+}
+
+/* Default control: a quiet pill. Components only override what differs. */
 button {
-    border: none;
-    color: white;
-    padding: 5px 8px;
-    text-align: center;
-    text-decoration: none;
-    display: inline-block;
-    font-size: 13px;
-    margin: 4px 6px;
-    border-radius: 5px;
-    font-family: var(--font-manrope, sans-serif), 'AvenirNextLtPro';
-    background-color: #ed1d2479;
+    box-sizing: border-box;
+    min-height: var(--pill-height);
+    margin: 0;
+    padding: 5px 14px;
+    border: 1px solid var(--color-pill-border);
+    border-radius: var(--pill-radius);
+    background-color: var(--color-pill);
+    color: var(--color-text);
+    font-family: inherit;
+    font-size: var(--text-md);
+    font-weight: 600;
+    line-height: 1.3;
     cursor: pointer;
 }
 
 button:hover {
-    background-color: #ed1d24;
+    border-color: var(--color-accent);
 }
 
-h3,
-h2 {
-    color: white;
+h1,
+h2,
+h3 {
+    color: var(--color-text);
+    line-height: 1.25;
+    text-wrap: balance;
 }
 
-
-/* Global keyboard-focus fallback for controls without a component-level rule. */
+/* One focus ring for every control. */
 :focus-visible {
-    outline: 3px solid #ffffff;
+    outline: 3px solid var(--color-focus);
     outline-offset: 2px;
 }
 

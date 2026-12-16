@@ -34,7 +34,7 @@ Read-only audit for the `TODO.md` slice "measured performance audit". No applica
 
 ## Findings, ranked
 
-0. **The home page requests hundreds of pages in advance.** Set and pack links on `index.tsx`. Next fetches data
+0. **Fixed 2026-12-16** (503 requests down to 1). **The home page requested hundreds of pages in advance.** Set and pack links on `index.tsx`. Next fetches data
    for every link that scrolls into view. Measured on a fresh desktop visit: 72 data requests on load and 503
    after scrolling to the bottom. Each collection not yet cached costs one Cerebro query. Lighthouse
    does not scroll, so its figures above miss this. Fix: turn off prefetching on those links. Very low cost;
@@ -53,14 +53,13 @@ Read-only audit for the `TODO.md` slice "measured performance audit". No applica
 5. **The search fallback is slow because it is sequential.** This is deliberate, to limit upstream traffic.
    No change recommended.
 
-**Recommended next slice:** finding 0. Verify by counting data requests while scrolling the home page: near zero.
-Findings 3 and 4 are small and could follow: search CLS under 0.1 and about 220 KB less on the home page.
+**Recommended next slice:** findings 3 and 4, both small. Measure again first, because the redesign changed these pages: search CLS under 0.1 and about 220 KB less on the home page.
 
 ## Generic checklist, classified
 
 - **Already implemented:** local font, lazy list images, reserved image dimensions, ISR, browser caching of
   card art, cancelled searches, bounded timeouts.
-- **Applicable:** findings 0, 3 and 4.
+- **Applicable:** findings 3 and 4.
 - **Conditional on an owner decision:** smaller image variants or a different image format.
 - **Not supported by the evidence:** pagination, virtualization, code splitting, React Compiler, and a
   web worker. Main-thread work is already small.

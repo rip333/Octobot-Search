@@ -1,308 +1,216 @@
-/* FilterOptions.module.css */
+/*
+ * `contents` lets the sort bar, the active filters, and the panel sit directly
+ * in the Results grid, so the card count and the controls share one row.
+ */
 .container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
+    display: contents;
 }
 
-/* Quick Filters Bar - Compact horizontal layout */
 .quickFiltersBar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: 12px;
-    padding: 0px 16px;
-    background-color: rgba(0, 0, 0, 0.05);
-    border-radius: 6px;
-    margin: 0 8px auto;
-    max-width: 800px;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
 }
 
 .quickFilterItem {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
+    min-width: 0;
 }
 
 .quickLabel {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: white;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    font-size: var(--text-md);
+    color: var(--color-text-muted);
 }
 
 .compactDropdown {
-    padding: 4px 8px;
-    border-radius: 4px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    background-color: #2d3748;
-    color: white;
-    font-size: 0.8rem;
+    box-sizing: border-box;
+    min-width: 0;
+    height: calc(var(--pill-height) + 4px);
+    padding: 0 10px;
+    border: 1px solid var(--color-pill-border);
+    border-radius: var(--pill-radius);
+    background-color: var(--color-pill);
+    color: var(--color-text);
     font-family: inherit;
+    font-size: var(--text-md);
+    font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s;
 }
 
 .compactDropdown:hover {
-    background-color: #4a5568;
-    border-color: white;
-}
-
-.compactDropdown:focus {
-    outline: none;
-    border-color: white;
+    border-color: var(--color-accent);
 }
 
 .advancedFiltersToggle {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 12px;
-    background-color: #2d3748;
-    color: white;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    font-weight: 600;
-    font-family: inherit;
-    transition: all 0.2s;
-    position: relative;
-}
-
-.advancedFiltersToggle:hover {
-    background-color: #4a5568;
-    border-color: white;
+    min-height: calc(var(--pill-height) + 4px);
 }
 
 .filterBadge {
-    background-color: #c53030;
-    color: white;
-    border-radius: 10px;
-    padding: 2px 6px;
-    font-size: 0.7rem;
+    min-width: 20px;
+    box-sizing: border-box;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+    font-size: var(--text-sm);
     font-weight: 700;
-    min-width: 18px;
     text-align: center;
 }
 
-.chevron {
-    font-size: 0.7rem;
-    margin-left: 2px;
+.chevron,
+.sectionChevron {
+    font-size: 0.6rem;
+    color: var(--color-text-muted);
 }
 
-/* Active Filters Summary */
 .activeFiltersSummary {
+    grid-column: 1 / -1;
     display: flex;
-    align-items: center;
-    justify-content: center;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 16px;
-    background-color: rgba(255, 255, 255, 0.05);
-    border-radius: 4px;
-    margin: 6px auto;
+    align-items: center;
+    gap: var(--space-2) 6px;
 }
 
 .summaryLabel {
-    font-size: 0.75rem;
-    color: rgba(255, 255, 255, 0.7);
-    font-weight: 600;
-    margin-right: 4px;
+    margin-right: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
 }
 
-.activeChip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    background-color: #4a5568;
-    color: white;
-    border-radius: 12px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    font-family: inherit;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.chipRemove {
-    background: none;
-    border: none;
-    color: white;
-    font-size: 1.1rem;
-    font-family: inherit;
-    line-height: 1;
-    cursor: pointer;
-    padding: 0;
-    margin-left: 2px;
-    opacity: 0.7;
-    transition: opacity 0.2s;
-}
-
-.chipRemove:hover {
-    opacity: 1;
-}
-
-.clearAll {
-    padding: 4px 10px;
-    background-color: #c53030;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.clearAll:hover {
-    background-color: #a02020;
-}
-
-/* Advanced Filters Panel - Collapsible */
+/* The panel repeats the homepage pattern: group name in the margin, pills beside it. */
 .advancedFiltersPanel {
-    background-color: rgba(0, 0, 0, 0.08);
-    border-radius: 6px;
-    padding: 0 16px;
-    margin: 8px auto;
-    max-width: 80%;
-    animation: slideDown 0.2s ease-out;
+    grid-column: 1 / -1;
+    padding: var(--space-4);
+    border-radius: var(--radius);
+    background-color: var(--color-surface);
 }
 
-@keyframes slideDown {
-    from {
-        opacity: 0;
-        transform: translateY(-10px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+.filterHint {
+    margin: 0 0 var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
 }
 
 .filterGroup {
-    margin-bottom: 12px;
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-rule);
 }
 
 .filterGroup:last-child {
-    margin-bottom: 0;
-}
-
-.filterGroupLabel {
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.8);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    padding-bottom: 0;
 }
 
 .filterSectionToggle {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
+    justify-content: space-between;
+    gap: var(--space-2);
     width: 100%;
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 4px 8px;
-    margin-bottom: 6px;
+    padding: 0;
+    border: 0;
     border-radius: 4px;
-    transition: background-color 0.2s;
+    background: none;
+    text-align: left;
 }
 
-.filterSectionToggle:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+.filterSectionToggle:hover .sectionChevron {
+    color: var(--color-accent);
 }
 
-.sectionChevron {
-    font-size: 0.6rem;
-    color: rgba(255, 255, 255, 0.6);
+.filterGroupLabel {
+    font-size: var(--text-md);
+    font-weight: 700;
 }
 
 .chipContainer {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    justify-content: center;
+    gap: var(--space-2) 6px;
 }
 
-/* Chip-style filters */
-.chip {
-    padding: 5px 10px;
-    background-color: rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.8);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 16px;
-    font-size: 0.75rem;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.15s;
-    white-space: nowrap;
+@media (max-width: 899px) {
+    .filterSectionToggle {
+        margin-bottom: var(--space-1);
+    }
 }
 
-.chip:hover {
-    background-color: rgba(255, 255, 255, 0.15);
-    border-color: rgba(255, 255, 255, 0.4);
-    color: white;
+@media (min-width: 900px) {
+    .advancedFiltersPanel {
+        padding: var(--space-4) var(--space-5) var(--space-5);
+    }
+
+    .filterGroup {
+        display: grid;
+        /* Lines the pills up with the homepage column, allowing for the panel's padding. */
+        grid-template-columns: calc(var(--label-column) - var(--space-5)) minmax(0, 1fr);
+        gap: var(--space-5);
+        align-items: start;
+    }
+
+    /* Beside a label column, the chevron belongs next to its word. */
+    .filterSectionToggle {
+        justify-content: flex-start;
+    }
 }
 
-.chipActive {
-    padding: 5px 10px;
-    background-color: #4a5568;
-    color: white;
-    border: 2px solid white;
-    border-radius: 16px;
-    font-size: 0.75rem;
+/* Chips: an unselected chip is the same pill as on the homepage. */
+.chip,
+.chipActive,
+.activeChip {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: var(--pill-height);
+    padding: 5px 13px;
+    border: 1px solid var(--color-pill-border);
+    border-radius: var(--pill-radius);
+    background-color: var(--color-pill);
+    color: var(--color-text);
+    font-size: var(--text-md);
     font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.15s;
-    white-space: nowrap;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.chipActive,
+.activeChip {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
 }
 
 .chipActive:hover {
-    background-color: #5a6570;
+    border-color: var(--color-text);
 }
 
-.chipDisabled {
-    padding: 5px 10px;
-    background-color: rgba(255, 255, 255, 0.03);
-    color: rgba(255, 255, 255, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 16px;
-    font-size: 0.75rem;
-    font-family: inherit;
-    cursor: not-allowed;
-    white-space: nowrap;
-    opacity: 0.5;
+.activeChip {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0;
+    padding-right: 0;
 }
 
-.chipCount {
-    font-size: 0.7rem;
-    opacity: 0.8;
-    margin-left: 2px;
-}
-/* Visible keyboard focus for every control in this panel. */
-.chip:focus-visible,
-.chipActive:focus-visible,
-.chipRemove:focus-visible,
-.clearAll:focus-visible,
-.advancedFiltersToggle:focus-visible,
-.filterSectionToggle:focus-visible,
-.compactDropdown:focus-visible {
-    outline: 3px solid #ffffff;
-    outline-offset: 2px;
+.chipRemove {
+    min-width: var(--pill-height);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: 1.2rem;
+    line-height: 1;
 }
 
-.filterHint {
-    margin: 0 0 12px;
-    color: rgba(255, 255, 255, 0.8);
-    font-size: 0.85rem;
-    line-height: 1.4;
+.clearAll {
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--color-accent);
+    padding-inline: var(--space-2);
+    text-decoration: underline;
+    text-underline-offset: 4px;
 }

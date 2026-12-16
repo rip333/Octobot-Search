@@ -9,6 +9,10 @@ import Loading from '@/components/loading/Loading';
 import { CardSet, UnofficialCardSet } from "@/models/CardSet";
 import { CardPack } from "@/models/CardPack";
 import type { UnofficialBrowseResponse } from '@/pages/api/browse/unofficial';
+import { browseGroupId, cardSetTypes, compareCardSets } from '@/utils/cardCollections';
+import { CARD_CLASSIFICATIONS, CARD_TYPES } from '@/utils/cardVocabulary';
+import { rememberUnofficialSets } from '@/utils/catalogStore';
+import { nameMatcher } from '@/utils/nameMatcher';
 import styles from './Browse.module.css';
 
 import { CheckCircle, Warning } from "@phosphor-icons/react";
@@ -36,6 +40,20 @@ const UnavailableNotice: React.FC<{ label: string }> = ({ label }) => (
     </p>
 );
 
+/** Links down the page to each pill group, so packs are as close as heroes. */
+const JumpLinks: React.FC<{ groups: string[] }> = ({ groups }) => (
+    <nav aria-label="Jump to group" className={styles.jump}>
+        <ul>
+            {groups.map(group => (
+                <li key={group}>
+                    {/* "Hero Set" the heading, "Hero Sets" the link: one set against all of them. */}
+                    <a href={`#${browseGroupId(group)}`}>{group.replace(/ Set$/, ' Sets')}</a>
+                </li>
+            ))}
+        </ul>
+    </nav>
+);
+
 const Browse: React.FC<BrowseProps> = ({
     isUnofficial,
     sets,
@@ -48,6 +66,7 @@ const Browse: React.FC<BrowseProps> = ({
 
     const [unofficial, setUnofficial] = useState<UnofficialState>(IDLE_UNOFFICIAL);
     const [retryCount, setRetryCount] = useState(0);
+    const [findText, setFindText] = useState('');
     const hasRequested = useRef(false);
 
     // Community sets are only fetched once the unofficial view is actually opened.
@@ -62,7 +81,10 @@ const Browse: React.FC<BrowseProps> = ({
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 return response.json() as Promise<UnofficialBrowseResponse>;
             })
-            .then(data => setUnofficial({ status: 'ready', sets: data.sets, partial: data.partial }))
+            .then(data => {
+                setUnofficial({ status: 'ready', sets: data.sets, partial: data.partial });
+                rememberUnofficialSets(data.sets);
+            })
             .catch((error: unknown) => {
                 // A toggle back to official aborts the request; allow a later retry.
                 if (error instanceof Error && error.name === 'AbortError') {
@@ -91,16 +113,35 @@ const Browse: React.FC<BrowseProps> = ({
         }
     };
 
+    const matches = nameMatcher(findText);
+    const shownSets = sets.filter(({ Name }) => matches(Name));
+    const shownPacks = packs.filter(({ Name }) => matches(Name));
+    const shownUnofficial = unofficial.sets.filter(({ Name }) => matches(Name));
+    const classificationCount = CARD_CLASSIFICATIONS.filter(({ name }) => matches(name)).length;
+    const typeCount = CARD_TYPES.filter(matches).length;
+
+    const isLoadingUnofficial = isUnofficial && unofficial.status !== 'ready';
+    const matchCount = isUnofficial
+        ? shownUnofficial.length
+        : shownSets.length + shownPacks.length + classificationCount + typeCount;
+    const groups = isUnofficial
+        ? cardSetTypes([...shownUnofficial].sort(compareCardSets))
+        : [
+            ...cardSetTypes([...shownSets].sort(compareCardSets)),
+            ...(shownPacks.length > 0 ? ['Packs'] : []),
+            ...(classificationCount > 0 ? ['Classifications'] : []),
+            ...(typeCount > 0 ? ['Types'] : []),
+        ];
+
     return (
-        <div style={{ width: "90%", display: "inline-block" }}>
-            <h2>BROWSE CARDS</h2>
-            <div className={styles.toggleLayout}>
+        <div className={styles.browse}>
+            <div className={styles.heading}>
+                <h1>Browse cards</h1>
                 <div className={styles.sourceToggle} role="group" aria-label="Card source">
                     <button
                         type="button"
                         aria-pressed={origin === 'official'}
                         onClick={() => handleOriginChange('official')}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                     >
                         <CheckCircle size={18} weight="fill" aria-hidden="true" /> Official
                     </button>
@@ -108,12 +149,27 @@ const Browse: React.FC<BrowseProps> = ({
                         type="button"
                         aria-pressed={origin === 'unofficial'}
                         onClick={() => handleOriginChange('unofficial')}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                     >
                         <Warning size={18} weight="fill" aria-hidden="true" /> Unofficial
                     </button>
                 </div>
             </div>
+            <div className={styles.find}>
+                <label htmlFor="find-collection">Find a set or pack</label>
+                <input
+                    id="find-collection"
+                    type="search"
+                    autoComplete="off"
+                    maxLength={60}
+                    value={findText}
+                    onChange={event => setFindText(event.target.value)}
+                />
+                <p role="status">
+                    {findText.trim() !== '' && !isLoadingUnofficial
+                        && (matchCount === 0 ? 'Nothing matches' : `${matchCount} ${matchCount === 1 ? 'match' : 'matches'}`)}
+                </p>
+            </div>
+            {groups.length > 0 && <JumpLinks groups={groups} />}
 
             {isUnofficial ? (
                 <>
@@ -121,7 +177,7 @@ const Browse: React.FC<BrowseProps> = ({
                     {unofficial.status === 'ready' && (
                         <>
                             {unofficial.partial && <UnavailableNotice label="Some community sources" />}
-                            <UnofficialCardSets sets={unofficial.sets} />
+                            <UnofficialCardSets sets={shownUnofficial} />
                         </>
                     )}
                     {unofficial.status === 'error' && (
@@ -133,10 +189,10 @@ const Browse: React.FC<BrowseProps> = ({
                 </>
             ) : (
                 <>
-                    {setsUnavailable ? <UnavailableNotice label="Card sets" /> : <CardSets cardSets={sets} />}
-                    {packsUnavailable ? <UnavailableNotice label="Card packs" /> : <CardPacks cardPacks={packs} />}
-                    <Classifications />
-                    <CardTypes />
+                    {setsUnavailable ? <UnavailableNotice label="Card sets" /> : <CardSets cardSets={shownSets} />}
+                    {packsUnavailable ? <UnavailableNotice label="Card packs" /> : <CardPacks cardPacks={shownPacks} />}
+                    <Classifications matches={matches} />
+                    <CardTypes matches={matches} />
                 </>
             )}
         </div>

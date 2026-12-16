@@ -3,6 +3,7 @@ import Footer from '@/components/footer/Footer';
 import Header from '@/components/header/Header';
 import PageMeta from '@/components/page-meta/PageMeta';
 import SearchBar from '@/components/search-bar/SearchBar';
+import sharedStyles from '@/styles/Shared.module.css';
 
 /**
  * Rendered when card data cannot be generated because Cerebro or Merlin is
@@ -16,9 +17,11 @@ const ServerError: React.FC = () => (
       description="Card data is temporarily unavailable."
       noIndex
     />
-    <Header miniLogo={true} />
-    <SearchBar />
-    <main style={{ padding: '2rem 1rem', textAlign: 'center' }}>
+    <div className={sharedStyles.masthead}>
+      <Header miniLogo={true} />
+      <SearchBar />
+    </div>
+    <main className={sharedStyles.page}>
       <h1>Card data is temporarily unavailable</h1>
       <p>The card database did not respond. Reloading in a moment usually fixes this.</p>
     </main>

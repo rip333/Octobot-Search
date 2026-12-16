@@ -68,15 +68,17 @@ const Results: React.FC<ResultsProps> = ({ results, cerebroQuery, detailsEnabled
 
     return (
         <div className={styles.resultsContainer}>
-            <FilterOptions
-                facets={facets}
-                canSortByRelevance={defaultSort === 'relevance'}
-                filters={filters}
-                onFiltersChange={setFilters}
-            />
+            <div className={styles.toolbar}>
+                <FilterOptions
+                    facets={facets}
+                    canSortByRelevance={defaultSort === 'relevance'}
+                    filters={filters}
+                    onFiltersChange={setFilters}
+                />
 
-            <div className={styles.resultsCount} role="status">
-                {visibleCards.length} {visibleCards.length === 1 ? 'card' : 'cards'}
+                <div className={styles.resultsCount} role="status">
+                    {visibleCards.length} {visibleCards.length === 1 ? 'card' : 'cards'}
+                </div>
             </div>
 
             <ul className={styles.resultsList}>
@@ -104,29 +106,29 @@ const Results: React.FC<ResultsProps> = ({ results, cerebroQuery, detailsEnabled
 
             <div className={styles.utilityButtons}>
                 {/* The page address already describes exactly these cards, filters included. */}
-                <Link className={styles.apiButton} href={{ pathname: '/play', query: { add: router.asPath } }}>
-                    <CardsThree size={20} weight="bold" aria-hidden="true" />
+                <Link className={styles.utility} href={{ pathname: '/play', query: { add: router.asPath } }}>
+                    <CardsThree size={16} weight="bold" aria-hidden="true" />
                     <span>Add to play area</span>
                 </Link>
 
                 <button
-                    className={styles.exportButton}
+                    className={styles.utility}
                     onClick={exportResultsAsJson}
                     title="Export filtered results as JSON"
                 >
-                    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+                    <DownloadSimple size={16} weight="bold" aria-hidden="true" />
                     <span>Export JSON</span>
                 </button>
 
                 {cerebroQuery && (
                     <a
-                        className={styles.apiButton}
+                        className={styles.utility}
                         href={`${CEREBRO_BASE_URL}/query?${cerebroQuery}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         title="View API query in new tab"
                     >
-                        <LinkIcon size={20} weight="bold" aria-hidden="true" />
+                        <LinkIcon size={16} weight="bold" aria-hidden="true" />
                         <span>View API</span>
                     </a>
                 )}

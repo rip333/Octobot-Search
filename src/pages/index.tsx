@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { GetStaticProps } from 'next';
 import { useRouter } from 'next/router';
 import Header from "@/components/header/Header";
@@ -6,7 +6,10 @@ import Footer from "@/components/footer/Footer";
 import PageMeta from '@/components/page-meta/PageMeta';
 import Browse from '@/components/browse/Browse';
 import SearchBar from '@/components/search-bar/SearchBar';
+import RecentCards from '@/components/recent-cards/RecentCards';
 import ToolNav from '@/components/tool-nav/ToolNav';
+import sharedStyles from '@/styles/Shared.module.css';
+import { rememberOfficialLists } from '@/utils/catalogStore';
 import { CardSet } from "@/models/CardSet";
 import { CardPack } from "@/models/CardPack";
 
@@ -31,13 +34,23 @@ const Home: React.FC<HomeProps> = ({ sets, packs, setsUnavailable, packsUnavaila
   const router = useRouter();
   const isUnofficial = router.query.origin === 'unofficial';
 
+  // Collection and card pages take set and pack names from these lists.
+  useEffect(() => {
+    if (!setsUnavailable && !packsUnavailable) rememberOfficialLists(sets, packs);
+  }, [sets, packs, setsUnavailable, packsUnavailable]);
+
   return (
-    <div style={{ textAlign: "center" }}>
+    <div>
       <PageMeta description="Search and browse official Marvel Champions cards, sets, and packs." />
-      <Header miniLogo={false} />
-      <ToolNav />
-      <SearchBar />
-      <main>
+      <div className={sharedStyles.masthead}>
+        <Header miniLogo={false} />
+        <div className={sharedStyles.mastheadBody}>
+          <SearchBar />
+          <ToolNav />
+        </div>
+      </div>
+      <main className={sharedStyles.page}>
+        <RecentCards />
         <Browse
           isUnofficial={isUnofficial}
           sets={sets}

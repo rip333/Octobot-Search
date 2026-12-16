@@ -1,44 +1,34 @@
-/* Footer.module.css */
 .footer {
-    background-color: inherit;
-    padding: 1rem 0;
-    text-align: center;
-    font-size: 0.9rem;
-    color: white;
-  }
-  
-  .links {
+    padding: var(--space-5) var(--page-gutter) var(--space-6);
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+}
+
+.links {
+    box-sizing: border-box;
+    max-width: var(--page-width);
+    margin: 0 auto;
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--color-rule);
     list-style: none;
-    margin: 0;
-    padding: 0 1rem;
     display: flex;
     /* Three items including a long hostname must not force a horizontal
        scrollbar on narrow phones. */
     flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.5rem 2rem;
-  }
+    gap: var(--space-2) var(--space-5);
+}
 
-  .linkItem {
+.linkItem {
     margin: 0;
     /* Long hostnames break rather than overflow their column. */
     overflow-wrap: anywhere;
-  }
+}
 
-  @media (max-width: 480px) {
-    .links {
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-  }
-  
-  .link {
-    color: #007bff;
-    text-decoration: none;
-    transition: color 0.2s ease-in-out;
-  }
+.link {
+    text-underline-offset: 4px;
+    text-decoration-color: var(--color-pill-border);
+}
 
-.link:focus-visible {
-    outline: 3px solid #ffffff;
-    outline-offset: 2px;
+.link:hover {
+    text-decoration-color: currentColor;
 }

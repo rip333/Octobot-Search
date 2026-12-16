@@ -1,69 +1,45 @@
 .OctobotHeader {
-  color: white;
-  justify-content: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+    flex: none;
+    align-self: flex-start;
 }
 
-.OctobotLabel {
-  text-decoration: none;
-  color: inherit;
-  font-family: inherit;
-  font-size: 55px;
+.OctobotHeader a {
+    display: block;
+    border-radius: var(--radius);
 }
 
-.OctobotLink {
-  color: #61dafb;
+/* The wordmark file has wide transparent margins; crop them so it meets the page edge. */
+.OctobotMiniLogo,
+.OctobotMobileLink {
+    width: 168px;
+    overflow: hidden;
+}
+
+.OctobotMiniLogo img,
+.OctobotMobileLogo {
+    display: block;
+    width: 200px;
+    height: 48px;
+    margin-left: -16px;
+    object-fit: cover;
 }
 
 .OctobotLogo {
-  max-width: 70%;
-  height: auto;
-}
-
-.OctobotMiniLogo {
-  height: auto;
-  width: 30%;
-  max-width: 400px;
-}
-
-.OctobotMiniLogo img {
-  height: auto;
-  width: 100%;
-}
-
-.OctobotMobileLogo {
-  display: none;
-}
-
-/* Responsive adjustments */
-@media (max-width: 768px) {
-
-  .OctobotMiniLogo {
-    height: auto;
-    width: 50%;
-  }
-
-  .OctobotHeader {
-    padding: 10px;
-    /* Reduce padding on smaller screens */
-  }
-
-  .OctobotLogo {
     display: none;
-  }
+}
 
-  .OctobotMobileLogo {
-    height: auto;
-    max-width: 100%;
-    display: flex;
-  }
+@media (min-width: 768px) {
+    .OctobotHeader {
+        align-self: center;
+    }
 
-  /* You might need to adjust other elements for better mobile presentation */
-  /* For example, if your SearchBar has specific width set somewhere, adjust it here */
-  .SearchBarClassName {
-    width: 100%;
-    /* Example: make the search bar full width on smaller screens */
-  }
+    .OctobotLogo {
+        display: block;
+        width: 168px;
+        height: auto;
+    }
+
+    .OctobotHeader .OctobotMobileLink {
+        display: none;
+    }
 }

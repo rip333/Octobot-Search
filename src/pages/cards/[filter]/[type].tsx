@@ -1,12 +1,17 @@
 import { GetStaticPaths, GetStaticProps } from 'next';
+import { useRouter } from 'next/router';
 import { ParsedUrlQuery } from 'querystring';
 import { Card } from "@/models/Card";
+import CollectionNav from '@/components/collection-nav/CollectionNav';
 import Results from "@/components/results/Results";
 import Header from '@/components/header/Header';
 import Footer from '@/components/footer/Footer';
 import NoResults from '@/components/no-results/NoResults';
 import PageMeta from '@/components/page-meta/PageMeta';
 import SearchBar from '@/components/search-bar/SearchBar';
+import sharedStyles from '@/styles/Shared.module.css';
+import { useCatalog } from '@/utils/catalogStore';
+import { placeOfCollection } from '@/utils/collectionPlace';
 
 import { fetchCerebroCards } from '@/api/cerebro';
 import { collectionQuery } from '@/api/collectionQuery';
@@ -31,22 +36,32 @@ interface Params extends ParsedUrlQuery {
   type: string;
 }
 
-const Page: React.FC<PageProps> = ({ cards, cerebroQuery, detailsEnabled }) => (
-  <div>
-    <PageMeta
-      title="Browse cards"
-      description={`${cards.length} cards in this collection.`}
-    />
-    <Header miniLogo={true} />
-    <SearchBar />
-    <main>
-      {cards.length > 0
-        ? <Results results={cards} cerebroQuery={cerebroQuery ?? undefined} detailsEnabled={detailsEnabled} />
-        : <NoResults />}
-    </main>
-    <Footer />
-  </div>
-);
+const Page: React.FC<PageProps> = ({ cards, cerebroQuery, detailsEnabled }) => {
+  const { query } = useRouter();
+  const catalog = useCatalog();
+  const route = parseBrowseRoute(query.filter, query.type);
+  const place = route && placeOfCollection(route.filter, route.type, catalog);
+
+  return (
+    <div>
+      <PageMeta
+        title={place?.group ? place.title : 'Browse cards'}
+        description={`${cards.length} cards in this collection.`}
+      />
+      <div className={sharedStyles.masthead}>
+        <Header miniLogo={true} />
+        <SearchBar />
+      </div>
+      <main className={sharedStyles.page}>
+        {place && <CollectionNav place={place} />}
+        {cards.length > 0
+          ? <Results results={cards} cerebroQuery={cerebroQuery ?? undefined} detailsEnabled={detailsEnabled} />
+          : <NoResults />}
+      </main>
+      <Footer />
+    </div>
+  );
+};
 
 export const getStaticPaths: GetStaticPaths<Params> = async () => ({
   // No path is worth pre-rendering: collection IDs change every release and a
