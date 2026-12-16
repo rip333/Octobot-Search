@@ -1,21 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import styles from './FilterOptions.module.css';
-import { Card } from "../../models/Card";
 import {
+    CardFacets,
     CardFilterState,
     CardSortKey,
-    EMPTY_CARD_FILTERS,
-    deriveCardFacets,
+    isCardSortKey,
     toggleClassification,
     toggleValue,
 } from '@/utils/cardFilters';
-import { Funnel, SortAscending } from "@phosphor-icons/react";
+import { clearedFilters } from '@/utils/filterQuery';
+import { Funnel } from "@phosphor-icons/react";
 
 interface FilterOptionsProps {
-    results: Card[];
+    facets: CardFacets;
+    /** Offers the relevance sort; only meaningful for search results. */
+    canSortByRelevance: boolean;
     filters: CardFilterState;
     onFiltersChange: (filters: CardFilterState) => void;
 }
+
+const RELEVANCE_OPTION: { value: CardSortKey; label: string } = { value: 'relevance', label: 'Relevance' };
 
 const SORT_OPTIONS: Array<{ value: CardSortKey; label: string }> = [
     { value: 'id', label: 'Card ID' },
@@ -28,16 +32,13 @@ const SORT_OPTIONS: Array<{ value: CardSortKey; label: string }> = [
     { value: 'resource', label: 'Resource icon' },
 ];
 
-const isSortKey = (value: string): value is CardSortKey =>
-    SORT_OPTIONS.some(option => option.value === value);
-
-const FilterOptions: React.FC<FilterOptionsProps> = ({ results, filters, onFiltersChange }) => {
+const FilterOptions: React.FC<FilterOptionsProps> = ({ facets, canSortByRelevance, filters, onFiltersChange }) => {
     const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
     const [isClassificationOpen, setIsClassificationOpen] = useState(true);
     const [isTypeOpen, setIsTypeOpen] = useState(true);
     const [isTraitsOpen, setIsTraitsOpen] = useState(true);
 
-    const facets = useMemo(() => deriveCardFacets(results), [results]);
+    const sortOptions = canSortByRelevance ? [RELEVANCE_OPTION, ...SORT_OPTIONS] : SORT_OPTIONS;
 
     const setClassifications = (classification: string) =>
         onFiltersChange({ ...filters, classifications: toggleClassification(filters.classifications, classification) });
@@ -46,7 +47,7 @@ const FilterOptions: React.FC<FilterOptionsProps> = ({ results, filters, onFilte
     const setTraits = (trait: string) =>
         onFiltersChange({ ...filters, traits: toggleValue(filters.traits, trait) });
     const clearAllFilters = () =>
-        onFiltersChange({ ...EMPTY_CARD_FILTERS, sortBy: filters.sortBy });
+        onFiltersChange(clearedFilters(filters.sortBy));
 
     const totalActiveFilters =
         filters.classifications.length + filters.types.length + filters.traits.length;
@@ -55,19 +56,18 @@ const FilterOptions: React.FC<FilterOptionsProps> = ({ results, filters, onFilte
     return (
         <div className={styles.container}>
             <div className={styles.quickFiltersBar}>
-                <div className={styles.quickFilterItem} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <SortAscending size={18} weight="bold" aria-hidden="true" />
+                <div className={styles.quickFilterItem}>
                     <label htmlFor="sort-select" className={styles.quickLabel}>Sort:</label>
                     <select
                         id="sort-select"
                         value={filters.sortBy}
                         onChange={event => {
                             const next = event.target.value;
-                            if (isSortKey(next)) onFiltersChange({ ...filters, sortBy: next });
+                            if (isCardSortKey(next)) onFiltersChange({ ...filters, sortBy: next });
                         }}
                         className={styles.compactDropdown}
                     >
-                        {SORT_OPTIONS.map(option => (
+                        {sortOptions.map(option => (
                             <option key={option.value} value={option.value}>{option.label}</option>
                         ))}
                     </select>
@@ -77,7 +77,6 @@ const FilterOptions: React.FC<FilterOptionsProps> = ({ results, filters, onFilte
                     className={styles.advancedFiltersToggle}
                     onClick={() => setAdvancedFiltersOpen(!advancedFiltersOpen)}
                     aria-expanded={advancedFiltersOpen}
-                    style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
                 >
                     <Funnel size={16} weight="bold" aria-hidden="true" />
                     <span>Filters</span>

@@ -9,7 +9,7 @@ export default function Document() {
     <Html lang="en">
       <Head>
         <meta charSet="utf-8" />
-        <meta name="theme-color" content="#111111" />
+        <meta name="theme-color" content="#001126" />
       </Head>
       <body>
         <Main />

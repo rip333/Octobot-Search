@@ -1,26 +1,27 @@
 import React from 'react';
 import sharedStyles from "../../styles/Shared.module.css";
+import PillGroup from '../pill-group/PillGroup';
+import { browseGroupId } from '@/utils/cardCollections';
 import Link from 'next/link';
 import { CARD_TYPES } from '@/utils/cardVocabulary';
-
-const card_types = CARD_TYPES;
 
 const capitalize = (str: string) => {
     return str.replace(/\b\w/g, char => char.toUpperCase());
 };
 
-const CardTypes: React.FC = () => {
+const CardTypes: React.FC<{ matches: (name: string) => boolean }> = ({ matches }) => {
+    const card_types = CARD_TYPES.filter(matches);
+
     return (
-        <div className={sharedStyles.sectionContainer}>
-            <h3>Types</h3>
-            <div className={sharedStyles.buttonGrid}>
-                {card_types.map(ct => (
-                    <Link href={`/cards/type/${ct}`} key={ct} passHref className={sharedStyles.redButton} style={{ borderStyle: 'solid' }}>
+        <PillGroup id={browseGroupId('Types')} title="Types" count={card_types.length}>
+            {card_types.map(ct => (
+                <li key={ct}>
+                    <Link href={`/cards/type/${ct}`} prefetch={false} className={sharedStyles.pill}>
                         {capitalize(ct)}
                     </Link>
-                ))}
-            </div>
-        </div>
+                </li>
+            ))}
+        </PillGroup>
     );
 };
 

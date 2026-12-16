@@ -1,8 +1,14 @@
 .NoResults {
-    background-color: inherit;
-    color: white;
-    text-align: center;
-    display: block;
-    font-size: 40px;
-  }
-  
+    padding-block: var(--space-5);
+}
+
+.title {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-xl);
+    font-weight: 700;
+}
+
+.hint {
+    margin: 0;
+    color: var(--color-text-muted);
+}

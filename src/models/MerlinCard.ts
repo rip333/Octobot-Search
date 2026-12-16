@@ -28,4 +28,6 @@ export interface MerlinCard {
     position?: number | null;
     card_set_code?: string;
     flavor?: string | null;
+    /** Copies in the pack. */
+    quantity?: number | null;
 }

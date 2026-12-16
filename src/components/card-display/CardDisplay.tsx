@@ -2,7 +2,11 @@ import { Card } from "@/models/Card";
 import CardImage from "../card-image/CardImage";
 import styles from './CardDisplay.module.css';
 import React, { useState } from "react";
-import { tokenizeCardRules } from "@/utils/cardRules";
+import Link from "next/link";
+import sharedStyles from "../../styles/Shared.module.css";
+import { useCatalog } from "@/utils/catalogStore";
+import { collectionLinks } from "@/utils/collectionLinks";
+import CardRulesText from "../card-rules-text/CardRulesText";
 
 interface CardProps {
     card: Card;
@@ -13,14 +17,7 @@ const printingKeyOf = (printing: Card['Printings'][number], index: number) =>
 
 const CardDisplay: React.FC<CardProps> = ({ card }) => {
     const [activePrintingKey, setActivePrintingKey] = useState<string | null>(null);
-
-    const applyCustomFontToBrackets = (text: string): React.ReactElement[] =>
-        tokenizeCardRules(text).map((token, index) => {
-            if (token.type === 'icon') {
-                return <span key={index} className={styles.championsIcon}>{token.value}</span>;
-            }
-            return <React.Fragment key={index}>{token.value}</React.Fragment>;
-        });
+    const catalog = useCatalog();
 
     const uniquePrintings = card.Printings.filter(printing => printing.UniqueArt);
     const usablePrintings = uniquePrintings.length > 0 ? uniquePrintings : card.Printings;
@@ -40,7 +37,7 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
             {multiplePrintings && (
                 <div className={styles.tabs}>
                     <p id="printings-label">Printings:</p>
-                    <div role="group" aria-labelledby="printings-label">
+                    <div role="group" className={styles.tabList} aria-labelledby="printings-label">
                         {usablePrintings.map((printing, index) => {
                             const printingKey = printingKeyOf(printing, index);
                             const isActive = printing === selectedPrinting;
@@ -49,7 +46,7 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
                                     key={printingKey}
                                     type="button"
                                     aria-pressed={isActive}
-                                    className={`${styles.tab} ${isActive ? styles.activeTab : ''}`}
+                                    className={isActive ? styles.activeTab : undefined}
                                     onClick={() => setActivePrintingKey(printingKey)}
                                 >
                                     {printing.PackNumber || `#${index + 1}`}
@@ -67,15 +64,46 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
                     )}
                 </div>
                 <div className={styles.rightContent}>
-                    <h1>{card.Name} {card.Subname && "- " + card.Subname}</h1>
-                    <p>Classification: {card.Classification}</p>
-                    <p>Type: {card.Type}</p>
-                    {card.Traits && card.Traits.length > 0 && (
-                        <p>Traits: {card.Traits.join(", ")}</p>
+                    <h1>
+                        {card.Name}
+                        {card.Subname && (
+                            <>
+                                <span className={sharedStyles.visuallyHidden}> - </span>
+                                <span className={styles.subname}>{card.Subname}</span>
+                            </>
+                        )}
+                    </h1>
+                    <ul className={sharedStyles.buttonGrid} aria-label="Collections with this card">
+                        {collectionLinks(card, selectedPrinting, catalog).map(({ href, label, color }) => (
+                            <li key={label}>
+                                {href ? (
+                                    <Link
+                                        href={href}
+                                        prefetch={false}
+                                        className={color ? sharedStyles.aspectPill : sharedStyles.pill}
+                                        style={color ? { '--aspect': color } as React.CSSProperties : undefined}
+                                    >
+                                        {label}
+                                    </Link>
+                                ) : <span className={sharedStyles.plainPill}>{label}</span>}
+                            </li>
+                        ))}
+                    </ul>
+                    {card.Rules && (
+                        <p className={styles.rules}>
+                            Rules: <span className={styles.rulesText}><CardRulesText text={card.Rules} /></span>
+                        </p>
                     )}
-                    {card.Rules && <p>Rules: {applyCustomFontToBrackets(card.Rules)}</p>}
+                    {flavor !== "" && (
+                        <p className={styles.flavor}>Flavor: <span className={styles.value}>{flavor}</span></p>
+                    )}
+                    {card.Traits && card.Traits.length > 0 && (
+                        <p>Traits: <span className={styles.value}>{card.Traits.join(", ")}</span></p>
+                    )}
                     {packNumber && <p>Pack Number: {packNumber}</p>}
-                    {flavor !== "" && (<p>Flavor: {flavor}</p>)}
+                    {card.Official && (
+                        <p><Link href={{ pathname: '/play', query: { add: `/card/${card.Id}` } }}>Add to play area</Link></p>
+                    )}
                 </div>
             </div>
         </div>

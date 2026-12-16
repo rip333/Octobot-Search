@@ -31,6 +31,15 @@ Use a test-name filter for a tight red/green loop:
 npx vitest run src/path/to/file.test.ts -t "behavior name"
 ```
 
+## Browser tests
+
+```powershell
+npm run test:e2e
+```
+
+Needs an installed Google Chrome and no network. It makes its own production build from fixtures, so run
+`npm run build` again before `npm start`. Ports 3217 and 3218 must be free.
+
 ## Completion checks
 
 Run each command and record its actual result:

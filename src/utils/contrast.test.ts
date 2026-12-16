@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   AA_NORMAL_TEXT,
-  PAGE_BACKGROUND,
+  PALETTE,
   UI_COLOR_PAIRS,
   blend,
   contrastRatio,
@@ -37,11 +37,15 @@ describe('UI palette', () => {
     expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(minimum);
   });
 
-  it('tracks the page background actually declared in globals.css', () => {
-    const declared = readSource('../globals.css').match(/background-color:\s*(#[0-9a-f]{3,6})/i);
+  it('matches every color token declared in globals.css', () => {
+    const declared = Object.fromEntries(
+      Array.from(readSource('../globals.css').matchAll(/--color-([\w-]+):\s*([^;]+);/g), ([, name, value]) => [name, value]),
+    );
+    expect(declared).toEqual(PALETTE);
+  });
 
-    expect(declared).not.toBeNull();
-    expect(parseHex(declared![1])).toEqual(PAGE_BACKGROUND);
+  it('paints the page with the token the pairs are measured against', () => {
+    expect(readSource('../globals.css')).toContain('background-color: var(--color-page);');
   });
 
   it('no longer uses the #e53e3e red that failed AA against white text', () => {

@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'vitest';
+import {
+  Action, EMPTY_TABLE, HistoryAction, MAX_HANDS, Owner, Table, applyAction, canRemoveHand, counterPosition, findPile,
+  historyReducer, parseTable, startHistory, topCard, visibleSide,
+} from './table';
+
+const side = (name: string, type = 'Event') => ({ name, type, image: null });
+const faces = {
+  a: { front: side('A') }, b: { front: side('B') }, c: { front: side('C') }, d: { front: side('D') },
+  hero: { front: side('Hero', 'Hero'), back: side('Alter', 'Alter-Ego') },
+};
+const deckOf = (pileSide: 'player' | 'encounter', codes: string[], faceUp = false): Action => ({
+  type: 'import', x: 0, y: 0,
+  payload: { faces, piles: [{ side: pileSide, deck: true, cards: codes.map(code => ({ code, faceUp })) }] },
+});
+const run = (actions: Action[], from: Table = EMPTY_TABLE) => actions.reduce(applyAction, from);
+const codes = (table: Table, index = 0) => table.stacks[index].cards.map(card => card.code).join('');
+const allCards = (table: Table) => [...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat()];
+const draw = (table: Table, count: number, hand = table.activeHand): Action => ({
+  type: 'moveCards', to: { kind: 'hand', hand },
+  cardIds: [...findPile(table, hand, 'deck')!.cards].reverse().slice(0, count).map(card => card.id),
+});
+
+describe('stacks', () => {
+  it('imports a pile with the first card on top', () => {
+    const table = run([deckOf('player', ['a', 'b', 'c'])]);
+    expect(codes(table)).toBe('cba');
+    expect(table.stacks[0].role).toEqual({ kind: 'deck', owner: 0 });
+  });
+
+  it('never places an import on top of an existing stack', () => {
+    const table = run([deckOf('player', ['a', 'b']), deckOf('encounter', ['c', 'd']), deckOf('player', ['a'])]);
+    expect(new Set(table.stacks.map(({ x, y }) => `${x},${y}`)).size).toBe(3);
+  });
+
+  it('stacks a card dropped on the middle of another, and overlaps one dropped near the edge', () => {
+    const start = run([deckOf('player', ['a'], true), deckOf('encounter', ['b'], true)]);
+    const [first, second] = start.stacks;
+    const onto = applyAction(start, { type: 'drop', stackIds: [second.id], dx: first.x - second.x + 10, dy: first.y - second.y });
+    expect(onto.stacks.length).toBe(1);
+    expect(codes(onto)).toBe('ab');
+    const beside = applyAction(start, { type: 'drop', stackIds: [second.id], dx: first.x - second.x + 60, dy: first.y - second.y });
+    expect(beside.stacks.length).toBe(2);
+  });
+
+  it('reverses and turns every card when a stack is flipped', () => {
+    const table = run([deckOf('player', ['a', 'b', 'c'])]);
+    const flipped = applyAction(table, { type: 'flip', stackIds: [table.stacks[0].id] });
+    expect(codes(flipped)).toBe('abc');
+    expect(flipped.stacks[0].cards.every(card => card.faceUp)).toBe(true);
+  });
+
+  it('shows the real reverse of a two-sided card and a plain back otherwise', () => {
+    const card = (code: string, faceUp: boolean) => ({ id: 'x', code, faceUp, owner: 0 as Owner });
+    const table = { ...EMPTY_TABLE, faces };
+    expect(visibleSide(table, card('hero', false))?.name).toBe('Alter');
+    expect(visibleSide(table, card('a', false))).toBeNull();
+  });
+
+  it('turns through four quarter turns', () => {
+    let table = run([deckOf('player', ['a'])]);
+    const id = table.stacks[0].id;
+    table = applyAction(table, { type: 'rotate', stackIds: [id], by: -90 });
+    expect(table.stacks[0].rotation).toBe(270);
+    expect(applyAction(table, { type: 'rotate', stackIds: [id], by: 90 }).stacks[0].rotation).toBe(0);
+  });
+
+  it('shuffles repeatably from a seed', () => {
+    const table = run([deckOf('player', 'abcdabcdabcd'.split(''))]);
+    const shuffle: Action = { type: 'shuffle', stackId: table.stacks[0].id, seed: 42 };
+    expect(codes(applyAction(table, shuffle))).toBe(codes(applyAction(table, shuffle)));
+    expect(codes(applyAction(table, shuffle))).not.toBe(codes(table));
+  });
+
+  it('spreads a pile into single cards and gathers them again', () => {
+    const table = run([deckOf('encounter', ['a', 'b', 'c', 'd'], true)]);
+    const spread = applyAction(table, { type: 'spread', stackId: table.stacks[0].id });
+    expect(spread.stacks.map(stack => stack.cards.length)).toEqual([1, 1, 1, 1]);
+    const gathered = applyAction(spread, { type: 'gather', stackIds: spread.stacks.map(({ id }) => id) });
+    expect(gathered.stacks[0].cards.length).toBe(4);
+  });
+});
+
+describe('decks and hands', () => {
+  it('draws from the top, face up, into the chosen hand', () => {
+    const table = run([deckOf('player', ['a', 'b', 'c'])]);
+    const drawn = applyAction(table, draw(table, 2));
+    expect(drawn.hands[0].map(card => [card.code, card.faceUp])).toEqual([['a', true], ['b', true]]);
+    expect(codes(drawn)).toBe('c');
+  });
+
+  it('puts cards on the top or bottom, matching the way the deck faces', () => {
+    const table = run([deckOf('player', ['a', 'b', 'c'])]);
+    const drawn = applyAction(table, draw(table, 2));
+    const ids = drawn.hands[0].map(card => card.id);
+    const to = (place: 'top' | 'bottom'): Action => ({ type: 'moveCards', cardIds: ids, to: { kind: 'stack', stackId: drawn.stacks[0].id, place } });
+    expect(codes(applyAction(drawn, to('top')))).toBe('cba');
+    expect(codes(applyAction(drawn, to('bottom')))).toBe('abc');
+    expect(topCard(applyAction(drawn, to('top')).stacks[0]).faceUp).toBe(false);
+  });
+
+  it('discards to the owner of the card, whichever hand is active', () => {
+    let table = run([deckOf('player', ['a', 'b']), { type: 'addHand' }]);
+    table = run([deckOf('player', ['c', 'd'])], { ...table, activeHand: 1 });
+    table = applyAction(table, { type: 'moveCards', to: { kind: 'hand', hand: 1 }, cardIds: [topCard(findPile(table, 0, 'deck')!).id] });
+    table = applyAction(table, { type: 'moveCards', to: { kind: 'discard' }, cardIds: [table.hands[1][0].id, topCard(findPile(table, 1, 'deck')!).id] });
+    expect(findPile(table, 0, 'discard')!.cards.map(card => card.code)).toEqual(['a']);
+    expect(findPile(table, 1, 'discard')!.cards.map(card => card.code)).toEqual(['c']);
+  });
+
+  it('reshuffles a discard pile under the remaining deck, or into a new one', () => {
+    const table = run([deckOf('encounter', ['a', 'b', 'c'])]);
+    const [c, b, a] = findPile(table, 'encounter', 'deck')!.cards.map(card => card.id);
+    const discard = (cardIds: string[]) => applyAction(table, { type: 'moveCards', cardIds, to: { kind: 'discard' } });
+    const some = applyAction(discard([a, b]), { type: 'reshuffle', owner: 'encounter', seed: 1 });
+    expect(topCard(findPile(some, 'encounter', 'deck')!).id).toBe(c);
+    expect(findPile(some, 'encounter', 'discard')).toBeUndefined();
+    const all = applyAction(discard([a, b, c]), { type: 'reshuffle', owner: 'encounter', seed: 1 });
+    expect(findPile(all, 'encounter', 'deck')!.cards.map(card => card.faceUp)).toEqual([false, false, false]);
+  });
+
+  it('allows five hands, and removes only a last hand that owns nothing', () => {
+    let table = run(Array.from({ length: 9 }, (): Action => ({ type: 'addHand' })));
+    expect(table.hands.length).toBe(MAX_HANDS);
+    table = run([deckOf('player', ['a'])], { ...table, activeHand: 4 });
+    expect(canRemoveHand(table)).toBe(false);
+    table = applyAction(table, { type: 'setOwner', stackIds: [table.stacks[0].id], owner: 0 });
+    table = applyAction(table, { type: 'removeHand' });
+    expect([table.hands.length, table.activeHand]).toEqual([4, 3]);
+  });
+});
+
+describe('counters', () => {
+  it('follows the card it is dropped on, and stays put when that card leaves', () => {
+    let table = run([deckOf('player', ['a'], true), { type: 'addCounter', label: 'Damage', value: 0, x: 500, y: 500 }]);
+    const [counter] = table.counters;
+    const [stack] = table.stacks;
+    table = applyAction(table, { type: 'moveCounter', counterId: counter.id, x: stack.x + 20, y: stack.y });
+    table = applyAction(table, { type: 'drop', stackIds: [stack.id], dx: 300, dy: 0 });
+    expect(counterPosition(table, table.counters[0])).toEqual({ x: stack.x + 320, y: stack.y });
+    table = applyAction(table, { type: 'moveCards', cardIds: [stack.cards[0].id], to: { kind: 'hand', hand: 0 } });
+    expect(table.counters[0]).toMatchObject({ x: stack.x + 320, y: stack.y });
+    expect(table.counters[0].stackId).toBeUndefined();
+  });
+
+  it('stays between 0 and 999, and markers have no number', () => {
+    let table = run([{ type: 'addCounter', label: 'Threat', value: 1, x: 0, y: 0 }, { type: 'addCounter', label: 'Tough', value: null, x: 0, y: 0 }]);
+    const change = (index: number, by: number) => { table = applyAction(table, { type: 'changeCounter', counterId: table.counters[index].id, by }); };
+    change(0, -5); change(1, 3);
+    expect(table.counters.map(counter => counter.value)).toEqual([0, null]);
+    change(0, 5000);
+    expect(table.counters[0].value).toBe(999);
+  });
+});
+
+describe('undo', () => {
+  it('returns a drawn card to its deck without switching hands back', () => {
+    let history = startHistory(run([deckOf('player', ['a', 'b']), { type: 'addHand' }]));
+    history = historyReducer(history, { type: 'do', action: draw(history.present, 1) });
+    history = historyReducer(history, { type: 'switchHand', hand: 1 });
+    history = historyReducer(history, { type: 'undo' });
+    expect([history.present.hands[0].length, history.present.activeHand]).toEqual([0, 1]);
+    expect(historyReducer(history, { type: 'redo' }).present.hands[0].length).toBe(1);
+  });
+
+  it('treats a joined action as part of the step before it', () => {
+    let history = startHistory(run([deckOf('player', ['a', 'b'], true)]));
+    const start = history.present;
+    history = historyReducer(history, { type: 'do', action: { type: 'takeTop', stackId: start.stacks[0].id } });
+    history = historyReducer(history, { type: 'do', sameStep: true, action: { type: 'drop', stackIds: [history.present.stacks[1].id], dx: 300, dy: 0 } });
+    expect(history.present.stacks.length).toBe(2);
+    expect(historyReducer(history, { type: 'undo' }).present).toEqual(start);
+  });
+});
+
+describe('no action loses or duplicates a card', () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('holds for random sequence %i', seed => {
+    let state = seed * 7919;
+    const random = (limit: number) => { state = (state * 1103515245 + 12345) % 2147483648; return Math.floor((state / 2147483648) * limit); };
+    let history = startHistory(run([
+      deckOf('player', 'abcdabcdab'.split('')), { type: 'addHand' }, deckOf('encounter', 'abcabc'.split('')),
+      { type: 'import', x: 0, y: 0, payload: { faces, piles: [{ side: 'player', cards: [{ code: 'hero', faceUp: false }] }] } },
+      { type: 'addCounter', label: 'Damage', value: 0, x: 0, y: 0 },
+    ]));
+    const expected = allCards(history.present).map(card => card.id).sort();
+
+    for (let step = 0; step < 400; step += 1) {
+      const table = history.present;
+      const pick = <T,>(items: readonly T[]) => items[random(items.length)];
+      const stackIds = Array.from(new Set([pick(table.stacks)?.id, pick(table.stacks)?.id].filter(Boolean)));
+      const stackId = stackIds[0] ?? 'none';
+      const cardIds = [pick(allCards(table)).id, pick(allCards(table)).id];
+      const owner = pick<Owner>([0, 1, 'encounter']);
+      const events: HistoryAction[] = ([
+        { type: 'drop', stackIds: stackIds.slice(0, 1 + random(2)), dx: random(400) - 200, dy: random(400) - 200 },
+        { type: 'takeTop', stackId },
+        { type: 'moveCards', cardIds, to: { kind: 'hand', hand: random(6), index: random(4) } },
+        { type: 'moveCards', cardIds, to: { kind: 'stack', stackId, place: pick(['top', 'bottom'] as const) } },
+        { type: 'moveCards', cardIds, to: { kind: 'table', x: random(500), y: random(500), faceUp: random(2) === 0 } },
+        { type: 'moveCards', cardIds, to: { kind: 'discard' } },
+        { type: 'rotate', stackIds, by: 90 }, { type: 'flip', stackIds }, { type: 'shuffle', stackId, seed: step },
+        { type: 'gather', stackIds }, { type: 'spread', stackId }, { type: 'reshuffle', owner, seed: step },
+        { type: 'setOwner', stackIds, owner }, { type: 'addHand' }, { type: 'removeHand' },
+        { type: 'moveCounter', counterId: table.counters[0].id, x: random(400) - 200, y: random(400) - 200 },
+      ] as Action[]).map(action => ({ type: 'do', action, sameStep: random(5) === 0 }));
+      history = historyReducer(history, pick([...events, { type: 'undo' }, { type: 'redo' }, { type: 'switchHand', hand: random(5) }]));
+
+      expect(allCards(history.present).map(card => card.id).sort(), `step ${step}`).toEqual(expected);
+      expect(history.present.stacks.every(stack => stack.cards.length > 0)).toBe(true);
+      expect(new Set(history.present.stacks.map(({ id }) => id)).size).toBe(history.present.stacks.length);
+      expect(history.present.counters.length).toBe(1);
+    }
+    expect(parseTable(JSON.parse(JSON.stringify(history.present)))).toEqual(JSON.parse(JSON.stringify(history.present)));
+  });
+});
+
+describe('a saved table', () => {
+  const saved = () => JSON.parse(JSON.stringify(run([deckOf('player', ['a', 'b'])])));
+
+  it('is refused when any part is malformed', () => {
+    expect(parseTable(saved())).not.toBeNull();
+    const broken: Array<(table: ReturnType<typeof saved>) => void> = [
+      table => { table.version = 2; },
+      table => { table.hands = []; },
+      table => { table.activeHand = 3; },
+      table => { table.stacks[0].cards[0].code = 'missing'; },
+      table => { table.stacks[0].cards[0].id = table.stacks[0].cards[1].id; },
+      table => { table.stacks[0].x = 'left'; },
+      table => { table.faces.a.front.image = 'https://example.com/card.jpg'; },
+    ];
+    for (const damage of broken) {
+      const table = saved();
+      damage(table);
+      expect(parseTable(table), damage.toString()).toBeNull();
+    }
+    expect(parseTable(null)).toBeNull();
+  });
+});

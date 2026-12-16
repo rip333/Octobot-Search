@@ -35,7 +35,7 @@ contract.
 - [x] **P0 - Remove inert Tailwind remnants.** `src/globals.css` has no Tailwind layers, while
   `src/pages/search.tsx` still has four utility-class sites and `src/pages/_app.tsx` has one. Tailwind
   remains in PostCSS/configuration and `devDependencies` even though those selectors are not generated.
-- [ ] **P1 - Relevance is the default search ordering.** Search reverses Cerebro's result, then
+- [x] **P1 - Relevance is the default search ordering.** Previously search reversed Cerebro's result, then
   `filterAndSortCards` applies the default card-ID sort. Browse routes should retain their current
   deterministic ID default.
 
@@ -105,6 +105,9 @@ and reconciled.
 
 ### P1.1 - Default search relevance
 
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+`src/utils/searchRelevance.ts`.
+
 - Add a pure scorer over the cards already returned by Cerebro; do not change query matching or add a
   dependency.
 - Rank normalized exact full-name matches first, then name-prefix/name matches, subname matches, trait
@@ -119,6 +122,10 @@ and reconciled.
 
 ### P1.2 - Bound search input
 
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+`src/utils/searchText.ts`, using the proposed 200-character and 12-term limits. Quoted whitespace, which
+previously requested every official card, is now treated as blank.
+
 - Reject oversized input before an upstream request and show an actionable, accessible message.
 - Centralize the character and token limits beside tokenization so the UI and query builder cannot
   disagree; cover quoted tokens, Unicode, whitespace-only input, and direct pathological URLs.
@@ -126,6 +133,8 @@ and reconciled.
   tokens. Do not silently truncate because that changes user intent.
 
 ### P1.3 - Explain why a result matched
+
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
 
 - Reuse scorer metadata to show one short, plain-text matched excerpt from the highest-priority matching
   field, centered around the first match and bounded in length.
@@ -136,6 +145,9 @@ and reconciled.
 
 ### P1.4 - Put sort and filters in the URL
 
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
+
 - Define one canonical, compact query-string schema for sort, classifications, types, and traits on
   result routes. Keep the existing `query` search-text key.
 - Initialize UI state from validated URL values, update it with shallow routing, support back/forward,
@@ -145,6 +157,9 @@ and reconciled.
 
 ### P1.5 - Add a tiny browser regression suite
 
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+`npm run test:e2e`. Screenshot baselines were left out because they differ between Windows and Linux CI.
+
 - Add Playwright only for gaps jsdom cannot cover: homepage Classification/Type navigation, responsive
   wrapping/no horizontal overflow at 320 px and 375 px, keyboard focus visibility, and a small Axe scan.
 - Make fixtures deterministic and avoid live Cerebro/Merlin dependence in browser assertions.
@@ -152,6 +167,8 @@ and reconciled.
   turn this into broad cross-browser duplication of Vitest behavior.
 
 ### P1.6 - Privacy-safe search outcome measurement
+
+**Status:** Declined for now by the owner, 2026-12-16. Search logging was also tabled on 2026-09-11.
 
 - Measure only outcome categories: strict versus fallback, empty, latency bucket, and result-count
   bucket. Never record search text, token content, or full URLs.
@@ -166,22 +183,25 @@ and reconciled.
 
 ### P1.7 - Baseline response security headers
 
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+
 - Add `nosniff`, a conservative Referrer Policy, a minimal Permissions Policy, and framing protection
   through `next.config.js`, following the installed Next.js 16 documentation.
 - Add configuration tests and verify headers against the built local server. Do not introduce a broad
   Content Security Policy without separately inventorying every required source.
 
-### P2 - Product expansion, pending primary-user decision
+### P2 - Product expansion
 
-- Searchable collection lists, recently viewed cards, and local-only favorites.
+**Decided by the owner, 2026-12-16:** quick tabletop lookup comes first.
+
+- [x] Searchable collection lists and recently viewed cards (2026-12-16).
+- [ ] Local-only favorites.
 - Official-quality detail pages for unofficial/Merlin cards, including safely tokenized/formatted rules
   text and stable front/back identity.
 - Replace the one-use `react-spinners` dependency with an accessible CSS loader.
 - Run a controlled TypeScript 5.9 and Vercel-package refresh. Do not jump to TypeScript 7 or ESLint 10
   until the installed Next.js release explicitly supports the combination.
 
-Before ordering these items, the owner must choose the primary experience: quick tabletop/rules lookup,
-deckbuilding/card-pool research, or custom-content and print creators.
 
 ### P3 - Conditional local index
 
@@ -192,9 +212,78 @@ deckbuilding/card-pool research, or custom-content and print creators.
 - Do not ship the full Cerebro response on initial load. Record bundle, index, latency, and relevance
   measurements before adoption.
 
+## Queued design exploration - two parallel UI redesigns
+
+**Status:** The owner chose a mix on 2026-12-16 and it is implemented: A's design, plus B's set and pack names,
+previous and next links, and no bulk prefetching. On branch `feature/search-deckbuilder-play`; not merged.
+The prototypes remain in `../redesign-attempts/`.
+Priority relative to the remaining search-quality roadmap is unassigned. Keep the current active
+slice unchanged. This is one bounded exploration slice with two isolated agent attempts, followed by
+owner review before integrating a chosen design.
+
+### Intended outcome and established direction
+
+Produce two distinct, reviewable UI designs for a Marvel Champions card search and full game-content
+browser. Search and browsing packs, heroes, villains, and related sets are both primary experiences.
+"Full collection" means the game's content catalog, not a new personal ownership tracker.
+
+The owner prefers the existing pillbox layout because it is easy to understand and scan. Preserve
+compact, labeled, wrapping pill links as the core browsing pattern in both designs. Prefer CSS Modules
+and shared CSS variables; modest page/component restructuring is allowed when it improves navigation,
+grouping, or responsiveness. Keep card art readable and let the catalog, rather than decoration,
+dominate the experience.
+
+### Affected seams
+
+- Homepage and `src/components/browse/`, card-set/pack lists, header/search navigation.
+- Search and collection result pages, shared filters/sort controls, and card detail presentation.
+- Existing CSS Modules and global design tokens; routing and upstream-data behavior remain governed
+  by `AGENTS.md` and `CONTEXT.md`.
+
+### Ordered work
+
+- [x] Inspect the current UI and confirm what existing pack/set categories and routes actually expose.
+  Read `AGENTS.md`, `CONTEXT.md`, `RUNNING.md`, relevant tests, and installed Next.js guides before code.
+- [x] Prepare one shared brief and common representative fixtures/viewports for both agents. Cover
+  homepage browsing, search results, a hero/villain/pack collection, and card detail; include long names,
+  dense lists, empty results, and unavailable/error states.
+- [x] Launch exactly two redesign agents in parallel with isolated working directories based on the
+  same baseline. Never let them edit the same application files or overwrite unrelated dirty work.
+  Both follow the shared brief and independently choose their design approach. Suggested distinct
+  directions are **A: CSS-first refinement of the current pillbox layout** and **B: reorganized catalog
+  navigation using grouped pillboxes**; these directions are Proposed, not owner-selected designs.
+- [x] Have each agent produce a runnable local prototype, desktop/mobile screenshots of the same
+  flows, and a short explanation of navigation choices, structural changes, and tradeoffs. Each agent
+  writes its report inside its own attempt directory; do not race to replace canonical `REPORT.md`.
+- [x] Review both designs side by side with the owner. Record the selected design or requested hybrid
+  as a new decision, then create a separate bounded integration slice. Stop before adopting either
+  design into the main application.
+
+### Verification and review criteria
+
+- Pillboxes remain the main browse interaction: readable labels, clear groups, visible active states,
+  predictable wrapping, and real links with meaningful accessible names.
+- A user can search for a card or browse from packs/heroes/villains to a collection and card detail
+  without losing orientation. Any unavailable category/data is disclosed rather than fabricated.
+- Verify keyboard navigation, visible focus, contrast, and no horizontal overflow at 320 px and
+  375 px, plus a desktop view. Preserve filter/sort semantics, stable card/printing identity, and
+  existing loading, empty, retry, and failure distinctions.
+- Each code prototype runs focused checks plus `npm run typecheck`, `npm run lint`, `npm test`, and
+  `npm run build` in its isolated workspace. Record exact results and the live-Cerebro build boundary;
+  automated passes do not replace visual review or owner acceptance.
+- Completion means two comparable local prototypes and review evidence are ready for the owner;
+  neither a generated screenshot alone nor an untested CSS proposal completes this slice.
+
+### Stop boundary
+
+No new styling framework, search service/index, data pipeline, personal collection tracking, deckbuilder,
+or restoration of Creator Drive Libraries. No framework/router migration, production changes,
+deployment, publishing, staging, commits, or pushes. Do not merge the attempts or select a winner
+without owner review.
+
 ## Proposed separate initiative - Octobot Brain
 
-**Status:** Proposed; priority unassigned; not part of the active Octobot Search implementation slice.
+**Status:** Proposed; deferred by the owner, 2026-12-16; not part of the active Octobot Search implementation slice.
 
 Create a separate `octobot-brain` repository for a local-first Marvel Champions rules expert. Once the
 repository exists, move its executable checklist into that repository's own `TODO.md`; retain only a
@@ -296,6 +385,192 @@ initiative preempt the active P0/P1 Octobot Search roadmap without an explicit p
 - Whether remote model APIs are allowed as an opt-in fallback or the product must be strictly offline.
 - The minimum supported local hardware and acceptable answer latency.
 
+## Planned maintenance slice - Cerebro R2 images with shared caching
+
+**Status:** Implemented locally at owner request, 2026-10-10. Source migration and the CDN-backed
+endpoint are Decided direction. Local verification is recorded in `RUNNING.md`; production migration,
+actual CDN hits, browser-cache behavior and quota review remain release gates. Existing styling and
+redesign work is preserved. Implementation does not authorize deployment or paid services.
+
+### Outcome and architecture
+
+Serve Cerebro art through a stable same-origin URL backed by ordinary HTTP/CDN caching, using Unicorn's
+new root `https://pub-d27e6715f4ba4529bc9d8fd13938a5a1.r2.dev/cerebro-cards/`.
+Keep `images.unoptimized: true`: this slice caches original bytes without invoking Vercel image
+transformations. Browser -> Octobot image endpoint -> shared CDN hit, or bounded R2 read on a miss.
+The browser must not load Cerebro art directly from either Azure or R2 after migration.
+
+Endpoint: `/api/card-images/v1/[origin]/[...filename]`, where origin is `official` or `unofficial`.
+The validated art-key contract permits one filename, plus an optional decimal creator folder for
+unofficial art, as verified against a live unofficial sample. See `src/api/IMAGE_DELIVERY.md`.
+The version is a code-controlled cache namespace, not a user-controlled upstream selector.
+Cache is regional and evictable; 30-day freshness is not a guarantee of one origin read per month.
+Deploys, cold regions and eviction may cause additional reads. Do not describe CDN cache as durable storage.
+
+### Affected seams
+
+- `src/components/card-image/CardImage.tsx`: route resolved Cerebro art through the local endpoint.
+- New pure source/key resolver shared with the endpoint; preserve leading zeroes, side letters, selected
+  printing identity, explicit-image precedence, and front/back behavior.
+- New Pages API route and a bounded binary reader under `src/api/`; do not overload the JSON parser.
+- `next.config.js`, image configuration/component tests, new resolver/endpoint tests.
+- `CONTEXT.md`, `OPERATIONS.md`, and `RUNNING.md` after implementation, plus agent-owned `REPORT.md`.
+
+### Ordered implementation
+
+- [x] Inspect installed Next.js guidance and current files; preserve dirty work. Check one supplied R2
+  example and a small representative sample (at most five live images total) for status, MIME, size and
+  headers. Verify unofficial paths separately; the supplied example proves only an official path.
+  Use fixtures for repeated tests, never crawl or warm the whole catalog.
+- [x] Centralize source resolution. Recognize exact old Azure and new R2 origins and expected path
+  prefixes using URL parsing. Normalize both API-provided `ImageUrl`/`BackImageUrl` and constructed
+  fallback paths to a canonical local URL. A fallback-base replacement alone is insufficient.
+  Leave Merlin image delivery intact. Reject malformed/unsupported Cerebro art safely, with the existing
+  accessible placeholder; do not silently retry Azure or direct R2 when the proxy fails.
+- [x] Implement GET/HEAD handling with strict origin/filename validation before any upstream access.
+  Reject arbitrary URL parameters, traversal, encoded separators, unexpected query parameters and
+  unsupported methods. Establish canonical case/escaping without lowercasing case-sensitive keys.
+  Reject Range/Authorization-bearing requests without fetching upstream so these do not bypass caching.
+  Never forward cookies, browser credentials or caller headers to R2; reject redirects to other origins.
+- [x] Fetch only the fixed approved R2 origin with a 5-second total deadline, no automatic retry, and
+  an enforced 2 MiB body limit (also when Content-Length is absent or false). Permit only the expected
+  raster MIME/signature pairs; reject HTML/SVG/error bodies. Reuse existing Axios/cancellation patterns
+  without changing JSON clients. Best-effort coalesce concurrent identical requests within one process;
+  explicitly document that this is not a global cross-instance lock or rate limit.
+- [x] For validated 200 images, set browser `Cache-Control: public, max-age=604800` and standard
+  `CDN-Cache-Control: public, s-maxage=2592000`. Do not forward upstream Set-Cookie or cache directives.
+  Keep response bytes/headers deterministic across clients and do not Vary on cookies/referrers.
+  HEAD must return matching metadata without a body and must not poison cached GET responses.
+  Cache genuine 404 responses at CDN for only 60 seconds with browser max-age=0; timeouts, 429, 5xx,
+  invalid content and validation failures use no-store. Never cache an error as a successful image.
+- [x] Preserve grid lazy loading and one priority detail image. Do not add width/quality variants,
+  timestamps, per-view cache keys, service workers, eager prefetch, bulk mirroring or automatic warming.
+  Remove Azure from active delivery configuration when the resolver/tests establish migration coverage.
+- [x] Emit one bounded origin-fetch completion event per actual fetch: fixed endpoint label, outcome,
+  HTTP status class, duration, bytes and attempt count. No URLs, user input or payloads. CDN hits bypass
+  the function, so function events alone cannot yield a cache-hit ratio; use CDN telemetry for that.
+- [x] Document namespace bump/purge procedure for corrected art, source changes and emergency disable.
+  No immutable browser directive for mutable art keys. Rollback must not silently restore old Azure
+  hotlinking: disable Cerebro art to placeholders if the new delivery path must be withdrawn.
+
+### Verification and release gates
+
+- [x] Red/green tests cover old explicit Azure URLs, already-new R2 URLs, constructed URLs, official and
+  unofficial keys, zero-padded IDs, main-scheme sides, printings, reverse images and untouched Merlin.
+- [x] Endpoint tests cover successful bytes/headers, GET/HEAD, invalid paths, query/cache-key abuse,
+  forbidden origins/redirects, oversized chunked bodies, timeout/429/5xx/404, MIME mismatch and concurrent
+  same-process requests. Assert failed origin reads cannot trigger a direct-origin client fallback.
+- [x] Controlled jsdom component fixtures verify stable same-origin source attributes, lazy images,
+  no optimizer variants and no direct-origin fallback. Local HTTP fixtures verify the binary transport.
+  These tests use no live art; actual browser network/cache behavior remains in the preview gate below.
+- [x] Run typecheck, lint, full tests and build per `RUNNING.md` (audit if dependencies/security changes
+  warrant it). Report actual results; build reads live Cerebro metadata. Exclude nested agent worktrees
+  explicitly if they contaminate test discovery; record the exact command rather than hiding failures.
+  Initial audit reported four vulnerability groups; the subsequently pulled dependency upgrade
+  resolves them. Current production audit is clean on Next 16.4 / Axios 1.20 (2026-10-10).
+  Follow-up review fix rejects structurally incomplete raster files before cacheable success;
+  success fixtures now contain complete locally generated images. See `RUNNING.md`.
+  **Production check, 2026-12-16:** this endpoint is already live on `main`. One image returned MISS, then HIT
+  twice from a client without cookies, with the documented cache headers. Not checked: 404 expiry, cold
+  regions, or account quota.
+- [ ] After separately authorized preview deployment, prove ordinary repeated GETs show a Vercel CDN HIT,
+  browser reload/navigation can use cached bytes, and a second client reuses the shared cached response.
+  Verify real MIME/body size, 404 expiry, cache keys and cold-region behavior with bounded requests.
+  Local API tests cannot prove hosted CDN caching. Preview auth/cookies can affect cacheability; use an
+  owner-approved cacheable verification surface, never silently change access settings.
+- [ ] Before production rollout, inspect account-wide remaining transfer/request/function allowance,
+  not just this project's usage. Existing 82K project requests exclude direct image traffic; adding this
+  endpoint increases Vercel transfer and CDN requests. At 300 kB per response, 100K image responses would
+  transfer roughly 30 GB before browser-cache savings; this is a scenario, not a traffic forecast.
+  Proposed review thresholds: 50% of relevant allowance or projected exhaustion within 30 days.
+  Do not upgrade plans or redirect users straight to Unicorn to work around limits.
+- [ ] After authorized rollout, verify initial traffic and the following 24 hours: origin fetch volume,
+  CDN hits/misses, bytes, 429/errors and remaining quota. Then decide whether an independent cache host
+  is warranted. `r2.dev` is rate-limited; only Unicorn can provide a different source/custom domain.
+
+### Completion and stop boundary
+
+Local completion: fixtures prove canonical migration and cache contract; checks pass; rollout procedure
+is reviewable. Production completion additionally requires explicit rollout authorization and observed
+CDN cache hits. Do not claim either merely from configured TTLs.
+
+No deployment, provider-setting changes, paid services, new infrastructure account, bulk downloads,
+source-content changes, Merlin migration, pagination/redesign, staging, commits or pushes in this slice.
+If ordinary CDN caching cannot meet measured volume/availability needs, report evidence and propose a
+separate cache host; retain a replaceable source resolver/binary reader and standard HTTP headers.
+
+Rationale, dated vendor sources and owner guidance:
+`obsidian/Octobot-Search/Decisions/Cerebro image migration and caching.md`.
+
+## Queued maintenance - measured performance audit
+
+**Status:** Audit completed 2026-12-15; results and the recommended follow-up are in `PERFORMANCE_AUDIT.md`.
+The owner requested this adapted audit after evaluating a generic pre-release performance checklist.
+Do not displace the current active slice or treat all checklist suggestions as required changes.
+
+### Outcome and affected seams
+
+Establish a reproducible mobile baseline, identify demonstrated bottlenecks, and prepare one bounded
+optimization slice with comparable before/after evidence. Inspect homepage/ISR fetching, browser
+search, result filtering/rendering, card detail, image delivery, fonts, scripts and route bundles.
+Canonical seams include `src/pages/index.tsx`, `src/pages/search.tsx`, `src/pages/_app.tsx`,
+`src/components/results/Results.tsx`, `src/components/card-image/CardImage.tsx`, `src/api/`, and
+`next.config.js`.
+
+### Ordered audit work
+
+- [x] Read current guidance, code and image-delivery decisions; preserve dirty work. Inspect without
+  editing application code. Classify the original checklist's suggestions as already implemented,
+  applicable, conditional or inapplicable. No database/RLS, Supabase, AI streaming or background-job
+  infrastructure should be introduced merely to satisfy the checklist.
+- [x] Build and serve production mode using `npm run build` followed by `npm run start`, or use an
+  already authorized preview. Record revision/dirty baseline, tool versions, routes, viewport, CPU and
+  network throttling, data/result sizes and upstream health. A live-Cerebro build failure is a blocker
+  to that baseline, not a passing build. Any new deployment requires separate owner authorization.
+- [x] Run Lighthouse three times in mobile mode on home and two or three representative candidate
+  slow pages, including a large pack/results page and card detail. Record individual runs and medians
+  for score, LCP, CLS, TBT and TTFB, plus transferred bytes/request counts. Keep test conditions
+  consistent; distinguish cold browser loads from repeat visits and record CDN/ISR cache state where
+  observable. Never present local cache headers as proof of hosted CDN hits.
+- [x] Measure exact search, empty-exact to partial-match fallback, filtering/sorting, scrolling and
+  opening a card on a throttled mobile profile. Record time to usable results separately from input
+  responsiveness; a navigation Lighthouse score does not establish search speed or field INP.
+  Inspect request waterfalls, image bytes/dimensions/readability and bundle composition, including
+  icon/spinner imports. Mark unmeasured concerns as hypotheses, not verified defects.
+- [x] Produce a ranked finding list with file, affected page/flow, reproducible evidence, expected
+  benefit, cost/risk and proposed verification. Select one bounded optimization group for a separate
+  implementation slice; stop the audit before application edits. Separate actual limitations from
+  upstream latency outside our control. Multiple read-only reviewers are optional, not required.
+
+### Guardrails and follow-up verification
+
+- Preserve features, accessible semantics, responsive layouts, stable card/printing identity, official
+  search scope, cancellation, typed failures and last-good ISR behavior. Keep HTTP in `src/api/`.
+- Preserve local `next/font`, existing lazy/priority image behavior and ordinary image caching.
+  Image optimization is deliberately disabled for free-tier reasons; `sizes` alone does not resize
+  unoptimized source bytes. Do not convert/mirror the catalog or enable paid transformations by default.
+- Preserve conditional exact-then-fallback search; speculative parallel fallback requests increase
+  upstream traffic. Require measured rendering/payload evidence before adding pagination,
+  virtualization, dynamic imports, server-side search or a different loading UI.
+- Obtain owner approval before removing dependencies, changing deployment region, database/schema,
+  providers, image-transformation policy or paid services. No deployment, production mutation,
+  staging, commits or pushes within this audit. Keep raw search terms/full search URLs out of durable
+  reports, logs and vault notes; reference synthetic test cases by safe labels.
+- The later implementation slice must reproduce corrected bugs with red-capable regressions, run
+  required checks in `RUNNING.md` (including audit for dependency/security work), and repeat the same
+  measurements against the recorded baseline. Report regressions and unchanged results honestly;
+  do not claim speed improvements from code inspection or incomparable local/hosted runs.
+
+### Completion and stop boundary
+
+Audit completion means baseline artifacts, interaction measurements, ranked findings and a bounded
+follow-up recommendation exist, with measurement limitations disclosed. It does not mean every
+generic checklist item needs a fix. Hosted image cache verification remains governed by
+`src/api/IMAGE_DELIVERY.md`; no catalog crawl, cache warming or access-setting changes.
+
+Rationale and owner direction:
+`obsidian/Octobot-Search/Decisions/Measured performance audit.md`.
+
 ## Explicitly deferred
 
 - Pages Router migration, React Compiler work without a measured rendering bottleneck, and any hosted
@@ -304,3 +579,8 @@ initiative preempt the active P0/P1 Octobot Search roadmap without an explicit p
   limits, retries, cancellation, safe diagnostics, and typed errors.
 - MarvelCDB/deck features or prioritizing Merlin search/detail work before the primary-user decision.
 - Deployment, Vercel setting changes, staging, committing, or pushing unless the owner asks.
+
+## Queued initiative - Deckbuilder and play area
+
+**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged. One check is left for the
+owner: importing an exported deck into the simulator, which needs a login. See the plan.

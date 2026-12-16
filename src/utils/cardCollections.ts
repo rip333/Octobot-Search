@@ -29,6 +29,14 @@ export const compareCardSets = (a: CardSet, b: CardSet): number => {
   return nameDifference !== 0 ? nameDifference : a.Id.localeCompare(b.Id);
 };
 
+/** The set types present, in the order the given (already sorted) sets introduce them. */
+export const cardSetTypes = (sets: readonly CardSet[]): string[] =>
+  Array.from(new Set(sets.map(set => set.Type)));
+
+/** Element id of a browse group, shared by the group and the jump link to it. */
+export const browseGroupId = (title: string): string =>
+  `browse-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
 const getPackOrder = (pack: CardPack): number | null => {
   const order = Number.parseInt(pack.Number, 10);
   return Number.isFinite(order) && order !== 0 ? order : null;

@@ -44,4 +44,8 @@ describe('createSearchQuery', () => {
 
     expect(expression).toContain('n:"say\\"hello"');
   });
+
+  it.each(['', '"   "', 'a'.repeat(201)])('refuses unchecked text %j', text => {
+    expect(() => createSearchQuery(text)).toThrow(/checkSearchText/);
+  });
 });

@@ -4,6 +4,7 @@ import Footer from '@/components/footer/Footer';
 import Header from '@/components/header/Header';
 import PageMeta from '@/components/page-meta/PageMeta';
 import SearchBar from '@/components/search-bar/SearchBar';
+import sharedStyles from '@/styles/Shared.module.css';
 
 /**
  * Reached for cards and collections Cerebro does not have, and for route
@@ -16,9 +17,11 @@ const NotFound: React.FC = () => (
       description="That card or collection does not exist."
       noIndex
     />
-    <Header miniLogo={true} />
-    <SearchBar />
-    <main style={{ padding: '2rem 1rem', textAlign: 'center' }}>
+    <div className={sharedStyles.masthead}>
+      <Header miniLogo={true} />
+      <SearchBar />
+    </div>
+    <main className={sharedStyles.page}>
       <h1>Not found</h1>
       <p>That card or collection does not exist. Try a search, or <Link href="/">browse from the start</Link>.</p>
     </main>

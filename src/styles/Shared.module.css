@@ -1,48 +1,158 @@
-.sectionContainer {
-    padding: 8px;
-    max-width: 100%;
-    margin-inline: 20px;
-    text-align: left;
+/* Page frame: logo and search share one row when there is room for both. */
+.masthead {
+    box-sizing: border-box;
+    max-width: calc(var(--page-width) + 2 * var(--page-gutter));
+    margin-inline: auto;
+    padding: var(--space-3) var(--page-gutter) var(--space-4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
 }
 
-@media (max-width: 768px) {
-    .sectionContainer {
-        max-width: 100%;
-        margin-inline: 1px;
-        padding: 1px;
+.mastheadBody {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+    min-width: 0;
+}
+
+.page {
+    box-sizing: border-box;
+    max-width: calc(var(--page-width) + 2 * var(--page-gutter));
+    margin-inline: auto;
+    padding: var(--space-4) var(--page-gutter) var(--space-6);
+}
+
+@media (min-width: 768px) {
+    .masthead {
+        flex-direction: row;
+        gap: var(--space-5);
+        padding-block: var(--space-4);
+    }
+}
+
+/* A pill group: its name in the margin column, its pills beside it. */
+.group {
+    padding-block: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--color-rule);
+}
+
+.groupHead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    background-color: var(--color-page);
+}
+
+.groupHead h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+.groupCount {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 900px) {
+    .group {
+        display: grid;
+        grid-template-columns: var(--label-column) minmax(0, 1fr);
+        gap: var(--space-5);
+        align-items: start;
+        padding-block: var(--space-5);
+    }
+
+    .groupHead {
+        top: var(--jump-height, 0px);
+        display: block;
+        padding-block: 3px;
     }
 }
 
 .buttonGrid {
     display: flex;
     flex-wrap: wrap;
-    justify-content: left;
-    gap: 6px;
+    gap: var(--space-2) 6px;
     list-style: none;
     margin: 0;
     padding: 0;
 }
 
-.redButton {
-    border: none;
-    color: white;
-    padding: 5px 8px;
-    text-align: left;
+.buttonGrid > li {
+    max-width: 100%;
+}
+
+.pill {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-height: var(--pill-height);
+    padding: 5px 13px;
+    border: 1px solid var(--color-pill-border);
+    border-radius: var(--pill-radius);
+    background-color: var(--color-pill);
+    color: var(--color-text);
+    font-size: var(--text-md);
+    font-weight: 500;
+    line-height: 1.3;
     text-decoration: none;
-    display: inline-block;
-    font-size: 16px;
-    margin: 4px 6px;
-    border-radius: 5px;
-    font-family: inherit;
-    background-color: #ed1d2479;
-    cursor: pointer;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
 }
 
-.redButton:hover {
-    background-color: #ed1d24;
+/* Classification pills keep their aspect color as the border. */
+.aspectPill {
+    composes: pill;
+    border: 2px solid var(--aspect, var(--color-pill-border));
+    padding: 4px 12px;
 }
 
-.redButton:focus-visible {
-    outline: 3px solid #ffffff;
-    outline-offset: 2px;
+.pill:hover {
+    background-color: var(--color-action);
+    border-color: var(--color-action);
+    color: var(--color-on-action);
+}
+
+.pill:active {
+    background-color: var(--color-action-hover);
+}
+
+/* Sits among pills but leads nowhere, so it has no fill and no border. */
+.plainPill {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--pill-height);
+    padding-inline: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+}
+
+.visuallyHidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Collection page heading: what kind of collection this is, then its name. */
+.collectionTitle {
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-title);
+    font-weight: 800;
+    letter-spacing: -0.015em;
 }

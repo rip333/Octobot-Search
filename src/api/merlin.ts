@@ -57,6 +57,7 @@ const parseMerlinCard = (value: unknown, index: number): MerlinCard => {
       position: nullableNumber(value.position),
       card_set_code: optionalStringValue(value.card_set_code),
       flavor: optionalStringValue(value.flavor) ?? null,
+      quantity: nullableNumber(value.quantity),
     };
   } catch (error) {
     if (error instanceof UpstreamDataError) {

@@ -1,63 +1,47 @@
 /*
  * Sizing is entirely CSS: the frame reserves the correct aspect ratio before
  * the image loads, and never exceeds the width available to it. No resize
- * listener and no dimension state are involved.
+ * listener and no dimension state are involved. A parent may set --card-width
+ * and --scheme-width; otherwise cards show at their natural size.
  */
 .frame {
-    display: inline-block;
-    padding: 12px;
+    display: block;
     max-width: 100%;
 }
 
 .frame[data-orientation="portrait"] {
-    width: 365px;
+    width: var(--card-width, 365px);
+    --card-ratio: 365 / 515;
+    /* Printed corners scale with the card. */
+    --card-corner: 6.8% / 4.8%;
 }
 
 .frame[data-orientation="landscape"] {
-    width: 515px;
+    width: var(--scheme-width, 515px);
+    --card-ratio: 515 / 365;
+    --card-corner: 4.8% / 6.8%;
 }
 
-.image {
+.image,
+.fallback {
     display: block;
+    box-sizing: border-box;
     width: 100%;
     height: auto;
-    border-radius: 1.65rem;
-}
-
-.frame[data-orientation="portrait"] .image,
-.frame[data-orientation="portrait"] .fallback {
-    aspect-ratio: 365 / 515;
-}
-
-.frame[data-orientation="landscape"] .image,
-.frame[data-orientation="landscape"] .fallback {
-    aspect-ratio: 515 / 365;
+    aspect-ratio: var(--card-ratio);
+    border-radius: var(--card-corner);
 }
 
 .fallback {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
     padding: 1rem;
-    border: 1px dashed rgba(255, 255, 255, 0.35);
-    border-radius: 1.65rem;
-    background: rgba(0, 0, 0, 0.35);
-    color: rgba(255, 255, 255, 0.85);
-    font-size: 0.9rem;
+    border: 1px dashed var(--color-pill-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: 1rem;
+    font-weight: 600;
     text-align: center;
-}
-
-@media (max-width: 768px) {
-    .frame {
-        padding: 6px;
-    }
-
-    .frame[data-orientation="portrait"] {
-        width: 45vw;
-    }
-
-    .frame[data-orientation="landscape"] {
-        width: 92vw;
-    }
+    overflow-wrap: anywhere;
 }

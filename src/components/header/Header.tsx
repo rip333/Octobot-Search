@@ -20,7 +20,7 @@ const Header: React.FC<HeaderProps> = ({ miniLogo }) => (
         <Link href="/">
           <Image src={logo} className={styles.OctobotLogo} alt="Octobot Search home" priority />
         </Link>
-        <Link href="/" aria-hidden="true" tabIndex={-1}>
+        <Link href="/" className={styles.OctobotMobileLink} aria-hidden="true" tabIndex={-1}>
           {/* Mobile-only duplicate of the link above; hidden from assistive tech
               so the same destination is not announced twice. */}
           <Image src={textLogo} className={styles.OctobotMobileLogo} alt="" />

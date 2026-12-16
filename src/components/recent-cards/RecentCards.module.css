@@ -1,0 +1,4 @@
+.recent { margin-bottom: var(--space-5); }
+.heading { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+.heading h2 { margin: 0; font-size: var(--text-lg); font-weight: 700; }
+.heading button { border-color: transparent; background-color: transparent; color: var(--color-accent); text-decoration: underline; text-underline-offset: 4px; }
