@@ -19,7 +19,6 @@ describe('placeOfCollection', () => {
   it('names a set and steps only through its own group', () => {
     expect(placeOfCollection('si', 'b', LISTS)).toEqual({
       title: 'Thor',
-      group: { label: 'Hero Sets', href: '/#browse-hero-set' },
       position: 2,
       total: 2,
       previous: { href: '/cards/si/a', name: 'Hulk' },
@@ -32,20 +31,20 @@ describe('placeOfCollection', () => {
   });
 
   it('knows classifications and types without any list', () => {
-    expect(placeOfCollection('cl', 'Justice', EMPTY)).toMatchObject({ title: 'Justice cards', group: { label: 'Classifications' } });
+    expect(placeOfCollection('cl', 'Justice', EMPTY)).toMatchObject({ title: 'Justice cards', previous: { name: expect.any(String) } });
     expect(placeOfCollection('type', 'main scheme', EMPTY).title).toBe('Main Scheme cards');
   });
 
   it('never mixes official and unofficial sets', () => {
-    expect(placeOfCollection('usi', 'x', LISTS)).toMatchObject({ title: 'Angela', total: 1, group: { href: '/?origin=unofficial' } });
-    expect(placeOfCollection('ms', 'x', LISTS).group).toBeNull();
+    expect(placeOfCollection('usi', 'x', LISTS)).toMatchObject({ title: 'Angela', total: 1 });
+    expect(placeOfCollection('ms', 'x', LISTS).total).toBe(0);
   });
 
   it('says what kind of list it is when the name is unknown', () => {
     for (const filter of ['si', 'pi', 'usi', 'ms'] as const) {
       const place = placeOfCollection(filter, 'missing', LISTS);
       expect(place.title).toMatch(/^Cards in this /);
-      expect([place.group, place.previous, place.next]).toEqual([null, undefined, undefined]);
+      expect([place.total, place.previous, place.next]).toEqual([0, undefined, undefined]);
     }
   });
 });

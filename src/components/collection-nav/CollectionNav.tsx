@@ -4,13 +4,9 @@ import sharedStyles from '@/styles/Shared.module.css';
 import type { CollectionPlace } from '@/utils/collectionPlace';
 import styles from './CollectionNav.module.css';
 
-/** Names a collection page, with the way back to its group and to its neighbors. */
-const CollectionNav: React.FC<{ place: CollectionPlace }> = ({ place: { title, group, position, total, previous, next } }) => (
+/** Names a collection page, with links to its neighbors. */
+const CollectionNav: React.FC<{ place: CollectionPlace }> = ({ place: { title, position, total, previous, next } }) => (
   <div className={styles.place}>
-    {/* The row keeps its height while names load, so cards do not move. */}
-    <p className={styles.back}>
-      {group && <Link href={group.href} prefetch={false}><span aria-hidden="true">← </span>{group.label}</Link>}
-    </p>
     <h1 className={sharedStyles.collectionTitle}>{title}</h1>
     <nav aria-label="Nearby collections" className={styles.step}>
       {previous && (

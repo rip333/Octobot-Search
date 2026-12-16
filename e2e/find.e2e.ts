@@ -21,8 +21,6 @@ test('a set is found by typing, then names itself and its neighbors', async ({ p
   await expect(page.getByRole('heading', { level: 1, name: 'A Very Long Collection Name Number 1' })).toBeVisible();
   await page.getByRole('link', { name: /^Next: / }).click();
   await expect(page.getByText(`2 of ${heroSets}`)).toBeVisible();
-  await page.getByRole('link', { name: 'Hero Sets' }).click();
-  await expect(page).toHaveURL('/#browse-hero-set');
 });
 
 test('opened cards are listed on the home page until cleared', async ({ page }) => {
