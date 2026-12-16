@@ -8,6 +8,12 @@ export interface CardSet {
     Id: string;
     Name: string;
     Type: string;
+    /** Set IDs a villain's scenario always uses. Absent when there are none. */
+    Requires?: string[];
+    /** Modular set IDs the scenario suggests. Absent when there are none. */
+    Recommends?: string[];
+    /** How many modular sets the scenario asks for. Absent when upstream does not say. */
+    Modulars?: number;
 }
 
 /** Which browse route a community set is reachable through. */

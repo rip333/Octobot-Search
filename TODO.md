@@ -584,3 +584,7 @@ Rationale and owner direction:
 
 **Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6). One check is left for the
 owner: importing an exported deck into the simulator, which needs a login. See the plan.
+
+## Queued initiative - Encounter builder
+
+**Status:** Implemented and verified locally, 2026-12-16. Not deployed. See `ENCOUNTER_BUILDER_PLAN.md`.

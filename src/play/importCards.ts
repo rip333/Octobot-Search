@@ -6,6 +6,7 @@ import { CatalogCard, HEROES, catalogCard, copiesOfPrinting, heroById, isPermane
 import { cardImageSource, officialImageSource } from '@/utils/cardImage';
 import { CardSortKey, deriveCardFacets, filterAndSortCards } from '@/utils/cardFilters';
 import { RouteQuery, filtersFromQuery } from '@/utils/filterQuery';
+import { EncounterSets, readEncounter } from './encounterLink';
 import { CardFace, CardSide, ImportPayload, ImportPile } from './table';
 
 /** Above this, the play area asks before adding. The largest official pack has 209 cards. */
@@ -19,6 +20,7 @@ export type ImportLink =
   | { kind: 'search'; text: string; query: RouteQuery }
   /** The deck the deckbuilder is holding. */
   | { kind: 'deck' }
+  | ({ kind: 'encounter' } & EncounterSets)
   | { kind: 'marvelcdb'; list: MarvelCdbDeckKind; id: string };
 
 const queryOf = (parameters: URLSearchParams): RouteQuery =>
@@ -50,6 +52,10 @@ export const parseImportLink = (text: string): ImportLink | 'unknown' | null => 
     }
 
     if (page === 'deckbuilder' && parts.length === 1) return { kind: 'deck' };
+    if (page === 'encounter' && parts.length === 1) {
+      const encounter = readEncounter(query);
+      if (encounter) return { kind: 'encounter', ...encounter };
+    }
     if (page === 'card' && parts.length === 2 && isCerebroCardId(parts[1])) return { kind: 'card', id: parts[1].toUpperCase() };
     if (page === 'search' && parts.length === 1 && typeof query.query === 'string') return { kind: 'search', text: query.query, query };
     if (page === 'cards' && parts.length === 3) {
@@ -169,6 +175,28 @@ export const cardsFromPage = (cards: Card[], source: PageSource): PlayCard[] => 
     });
 };
 
+/** Adds groups that wait beside the table; none of them is a draw deck yet. */
+const withGroupsAside = (main: ImportPayload, groups: PlayCard[][]): ImportPayload => {
+  const others = groups.filter(cards => cards.length > 0).map(buildPiles);
+  return {
+    faces: Object.assign({}, main.faces, ...others.map(group => group.faces)),
+    piles: [...main.piles, ...others.flatMap(group => group.piles.map(({ side, cards }) => ({ side, cards })))],
+  };
+};
+
+/**
+ * One encounter from the cards of all its sets, or `null` when a set has no
+ * cards, as an incomplete encounter is worse than none. Sets are read one at a
+ * time, so each brings its own printings and copy counts.
+ */
+export const pilesFromEncounter = (cards: Card[], { sets, aside }: EncounterSets): ImportPayload | null => {
+  const cardsOfSet = (id: string) => cardsFromPage(
+    cards.filter(card => card.Printings.some(({ SetId }) => SetId === id)), { filter: 'si', type: id });
+  const [main, others] = [sets.map(cardsOfSet), aside.map(cardsOfSet)];
+  if ([...main, ...others].some(group => group.length === 0)) return null;
+  return withGroupsAside(buildPiles(main.flat()), others);
+};
+
 /* ---------- Decks and decklists ---------- */
 
 const fromCatalog = (card: CatalogCard, copies: number): PlayCard => {
@@ -203,17 +231,7 @@ export const pilesForHero = (heroId: string | null, entries: Entry[]): ImportPay
   const own = (cards: CatalogCard[] = []) => cardsFromDecklist(
     cards.filter(({ id }) => !listed.has(id)).map(card => ({ card, copies: card.copies })));
   const main = buildPiles([...own(hero?.setAside), ...cardsFromDecklist(entries)]);
-  // These wait beside the table; none of them is a draw deck yet.
-  const others = [hero?.extraDeck, hero?.obligations, hero?.nemesis]
-    .map(own)
-    .filter(cards => cards.length > 0)
-    .map(buildPiles)
-    .map(payload => ({ ...payload, piles: payload.piles.map(({ side, cards }) => ({ side, cards })) }));
-
-  return {
-    faces: Object.assign({}, main.faces, ...others.map(group => group.faces)),
-    piles: [...main.piles, ...others.flatMap(group => group.piles)],
-  };
+  return withGroupsAside(main, [hero?.extraDeck, hero?.obligations, hero?.nemesis].map(own));
 };
 
 /** A deckbuilder deck with everything its hero brings. */

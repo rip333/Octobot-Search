@@ -9,6 +9,7 @@ const PAGES = [
   { name: 'collection', path: COLLECTION },
   { name: 'search', path: '/search?query=web' },
   { name: 'card', path: '/card/90001' },
+  { name: 'encounter builder', path: '/encounter?sets=00000000-0000-4000-8000-000000000002' },
 ];
 const cardLinks = (page: Page) => page.locator('main li a[href^="/card/"]');
 const cardNames = (page: Page) => cardLinks(page).evaluateAll(links => links.map(link => link.getAttribute('aria-label')));

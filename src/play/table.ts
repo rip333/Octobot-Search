@@ -138,11 +138,30 @@ export const cardBack = (table: Table, card: CardInstance): CardBack => {
   return card.owner === 'encounter' ? 'encounter' : 'player';
 };
 
-/** Whether a stack lies wider than tall. A scheme is printed sideways, so a quarter turn stands it upright. */
-const isSideways = (table: Table, stack: Stack): boolean => {
+/** Whether the card showing on a stack is printed sideways, as schemes are. */
+const showsLandscape = (table: Table, stack: Stack): boolean => {
   const side = visibleSide(table, topCard(stack));
-  return (side !== null && isLandscapeType(side.type)) !== (stack.rotation % 180 !== 0);
+  return side !== null && isLandscapeType(side.type);
 };
+
+/**
+ * Whether a stack is wider than tall before any turn. A scheme is, and so is a
+ * pile of nothing but schemes, such as the main scheme deck. Decks, discard
+ * piles and mixed piles stay upright whatever card lands on top.
+ */
+export const isLandscapeStack = (table: Table, stack: Stack): boolean => showsLandscape(table, stack)
+  && !stack.role && stack.cards.every(card => isLandscapeType(table.faces[card.code].front.type));
+
+/** Whether a scheme shows on an upright pile, so its art is turned to fit. */
+export const isArtTurned = (table: Table, stack: Stack): boolean => showsLandscape(table, stack) && !isLandscapeStack(table, stack);
+
+/** How a card lies once it leaves a pile: as the pile did, but a scheme from an upright pile lies flat again. */
+const rotationOffPile = (table: Table, stack: Stack, card: CardInstance): Rotation =>
+  (isLandscapeType(table.faces[card.code].front.type) && !isLandscapeStack(table, stack) ? 0 : stack.rotation);
+
+/** Whether a stack lies wider than tall, turns included. */
+const isSideways = (table: Table, stack: Stack): boolean =>
+  isLandscapeStack(table, stack) !== (stack.rotation % 180 !== 0);
 
 /** Half a stack's width and height as it lies. */
 const halfSize = (table: Table, stack: Stack): { x: number; y: number } =>
@@ -167,18 +186,25 @@ export const COUNTER_TYPES = ['Damage', 'Threat', 'All purpose'] as const;
 /** Always +1, so it has no number to change: more of them means more acceleration. */
 export const ACCELERATION = 'Acceleration';
 export const STATUS_CARDS = ['Stunned', 'Confused', 'Tough'] as const;
-export type CounterKind = 'damage' | 'threat' | 'general' | 'acceleration' | 'status';
+/** Counts like the others, but its number can also be typed, as health starts high. */
+export const HEALTH = 'Health';
+/** There is one in the game, so adding it again moves it. */
+export const FIRST_PLAYER = 'First player';
+export type CounterKind = 'damage' | 'threat' | 'health' | 'general' | 'acceleration' | 'first' | 'status';
 
 /** What a new counter starts at: `null` for those without a number. */
-export const startingValue = (label: string): number | null =>
-  (label === ACCELERATION || (STATUS_CARDS as readonly string[]).includes(label) ? null : 1);
+export const startingValue = (label: string): number | null => {
+  if (label === HEALTH) return 10;
+  return label === ACCELERATION || label === FIRST_PLAYER || (STATUS_CARDS as readonly string[]).includes(label) ? null : 1;
+};
 
 /** Read from the label, so tables saved before there were three types need no conversion. */
 export const counterKind = ({ label, value }: Pick<Counter, 'label' | 'value'>): CounterKind => {
   if (value === null && label === ACCELERATION) return 'acceleration';
+  if (value === null && label === FIRST_PLAYER) return 'first';
   if (value === null && startingValue(label) === null) return 'status';
   const name = label.toLowerCase();
-  return name === 'damage' || name === 'threat' ? name : 'general';
+  return name === 'damage' || name === 'threat' || name === 'health' ? name : 'general';
 };
 
 /** The first place at or below a point where a new counter covers no other. */
@@ -266,8 +292,11 @@ const mergeInto = (table: Table, targetId: string, movingIds: string[]): Table =
   const moving = table.stacks.filter(({ id }) => movingIds.includes(id) && id !== targetId);
   if (!target || moving.length === 0) return table;
 
+  // A pile keeps the turn it was given. A turned card does not pass its own turn to a deck or a new pile.
+  const pile = [target, ...moving].find(stack => stack.role) ?? [target, ...moving].find(stack => stack.cards.length > 1);
   const merged: Stack = {
     ...target,
+    rotation: pile?.rotation ?? 0,
     cards: [...target.cards, ...moving.flatMap(stack => stack.cards)],
     role: target.role ?? moving.find(stack => stack.role)?.role,
   };
@@ -423,7 +452,7 @@ const reduce = (table: Table, action: Action): Table => {
         nextId: table.nextId + 1,
         stacks: [
           ...table.stacks.map(other => (other === stack ? { ...stack, cards: stack.cards.slice(0, -1) } : other)),
-          { id, x: stack.x, y: stack.y, rotation: stack.rotation, cards: [topCard(stack)] },
+          { id, x: stack.x, y: stack.y, rotation: rotationOffPile(table, stack, topCard(stack)), cards: [topCard(stack)] },
         ],
         // Counters on a plain pile belong to its top card, as when spreading; on a deck, to the deck.
         counters: stack.role ? table.counters
@@ -455,13 +484,14 @@ const reduce = (table: Table, action: Action): Table => {
       const stack = table.stacks.find(({ id }) => id === action.stackId);
       if (!stack || stack.cards.length < 2) return table;
       // The top card keeps the stack's place and counters.
-      let next = updateStacks(table, [stack.id], () => ({ ...stack, cards: [topCard(stack)], role: undefined }));
+      let next = updateStacks(table, [stack.id], () =>
+        ({ ...stack, rotation: rotationOffPile(table, stack, topCard(stack)), cards: [topCard(stack)], role: undefined }));
       for (const card of stack.cards.slice(0, -1).reverse()) {
         next = {
           ...next,
           nextId: next.nextId + 1,
           stacks: [...next.stacks, {
-            id: `s${next.nextId}`, ...freeSpot(next.stacks, stack.x, stack.y), rotation: stack.rotation, cards: [card],
+            id: `s${next.nextId}`, ...freeSpot(next.stacks, stack.x, stack.y), rotation: rotationOffPile(table, stack, card), cards: [card],
           }],
         };
       }
@@ -505,7 +535,8 @@ const reduce = (table: Table, action: Action): Table => {
       const onto = table.stacks.find(({ id }) => id === stackId);
       const place = onto ? { stackId, x: x - onto.x, y: y - onto.y } : landingPlace(table, counterKind({ label, value }), x, y);
       const counter: Counter = { id: `k${table.nextId}`, label, value, ...place };
-      return { ...table, nextId: table.nextId + 1, counters: [...table.counters, counter] };
+      const others = counterKind(counter) === 'first' ? table.counters.filter(other => counterKind(other) !== 'first') : table.counters;
+      return { ...table, nextId: table.nextId + 1, counters: [...others, counter] };
     }
 
     case 'changeCounter':

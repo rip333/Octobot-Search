@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeCard } from '@/__tests__/support/makeCard';
 import { EMPTY_DECK } from '@/deck/deck';
-import { buildPiles, cardCount, cardsFromPage, parseImportLink, pilesFromDeck } from './importCards';
+import { buildPiles, cardCount, cardsFromPage, parseImportLink, pilesFromDeck, pilesFromEncounter } from './importCards';
 
 const SET = '25ab9c3e-d172-4501-87b6-40e3768cb267';
 const printing = (ArtificialId: string, SetId = SET) =>
@@ -58,6 +58,31 @@ describe('cardsFromPage', () => {
     const card = makeCard({ Id: 'mine', Official: false, ImageUrl: 'https://mc4db.merlindumesnil.net/a.webp', BackImageUrl: 'https://mc4db.merlindumesnil.net/b.webp' });
     const [result] = cardsFromPage([card], { filter: 'ms', type: 'pack', copies: { mine: 3 } });
     expect(result).toMatchObject({ code: 'merlin:mine', copies: 3, face: { back: { image: 'https://mc4db.merlindumesnil.net/b.webp' } } });
+  });
+});
+
+describe('pilesFromEncounter', () => {
+  const encounter = (Id: string, Type: string, ...printings: Array<ReturnType<typeof printing>>) =>
+    makeCard({ Id, Type, Classification: 'Encounter', Printings: printings });
+  const cards = [
+    encounter('01094', 'Villain', printing('01094', 'rhino')),
+    encounter('01097A', 'Main Scheme', printing('01097A', 'rhino')), encounter('01097B', 'Main Scheme', printing('01097B', 'rhino')),
+    encounter('01186', 'Treachery', printing('01186', 'standard')),
+    // Printed in a chosen set and in one nobody chose.
+    encounter('01110', 'Minion', printing('01111', 'other'), printing('01110', 'bombs')),
+    encounter('99001', 'Environment', printing('99001', 'gauntlet')), encounter('99002', 'Environment', printing('99002', 'gauntlet')),
+  ];
+
+  it('deals one encounter deck with printed copies, and keeps required sets in their own piles', () => {
+    const { piles } = pilesFromEncounter(cards, { sets: ['rhino', 'standard', 'bombs'], aside: ['gauntlet'] })!;
+    expect(piles.map(pile => [pile.cards.map(card => card.code.split(':')[1]).join(), pile.deck ?? false])).toEqual([
+      ['01094', false], ['01097A', false], ['01186,01186,01110,01110', true], ['99001,99002', false],
+    ]);
+  });
+
+  it('deals nothing when a set has no cards', () => {
+    expect(pilesFromEncounter(cards, { sets: ['rhino', 'missing'], aside: [] })).toBeNull();
+    expect(pilesFromEncounter(cards, { sets: ['rhino'], aside: ['missing'] })).toBeNull();
   });
 });
 

@@ -84,6 +84,14 @@ describe('Cerebro set and pack contracts', () => {
     expect(set).toEqual({ Id: 'set-id', Name: 'Spider-Man', Type: 'Hero Set' });
   });
 
+  it('keeps the modular sets a villain needs and suggests', () => {
+    const [set] = parseCerebroSets([{
+      Id: 'loki', Name: 'Loki', Type: 'Villain Set', Modulars: 2, Requires: ['gauntlet', null], Recommends: ['giants'],
+    }]);
+
+    expect(set).toMatchObject({ Modulars: 2, Requires: ['gauntlet'], Recommends: ['giants'] });
+  });
+
   it('rejects a set with no identity', () => {
     expect(() => parseCerebroSets([{ Name: 'Nameless' }])).toThrow(CerebroResponseError);
   });

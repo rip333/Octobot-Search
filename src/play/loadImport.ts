@@ -1,6 +1,6 @@
 import { fetchCerebroCards } from '@/api/cerebro';
 import { OFFICIAL_ONLY, all, any, predicate, serializeCerebroQuery } from '@/api/cerebroQuery';
-import { collectionQuery } from '@/api/collectionQuery';
+import { collectionQuery, setsQuery } from '@/api/collectionQuery';
 import { requestJson } from '@/api/http';
 import { fetchMarvelCdbDeck } from '@/api/marvelcdb';
 import { isRecord } from '@/api/parse';
@@ -10,7 +10,7 @@ import { Card } from '@/models/Card';
 import type { MerlinSetResponse } from '@/pages/api/browse/merlin/[pack]';
 import { searchCards } from '@/searchCards';
 import { checkSearchText } from '@/utils/searchText';
-import { ImportLink, buildPiles, cardsFromPage, pilesFromDeck, pilesFromMarvelCdb } from './importCards';
+import { ImportLink, buildPiles, cardsFromPage, pilesFromDeck, pilesFromEncounter, pilesFromMarvelCdb } from './importCards';
 import { ImportPayload } from './table';
 
 /** A problem worth showing the player as written. */
@@ -72,6 +72,13 @@ export const loadImport = async (link: Exclude<ImportLink, { kind: 'marvelcdb' }
         throw new ImportError('The deckbuilder has no deck in this browser.');
       }
       return pilesFromDeck(deck);
+    }
+
+    case 'encounter': {
+      const cards = cardsOrThrow(await fetchCerebroCards(setsQuery([...link.sets, ...link.aside]), signal));
+      const payload = pilesFromEncounter(cards, link);
+      if (!payload) throw new ImportError('A set in that encounter was not found. Open the link in the encounter builder to check it.');
+      return payload;
     }
 
     case 'card':

@@ -1,0 +1,64 @@
+.title { margin: 0 0 var(--space-3); font-size: var(--text-xl); font-weight: 700; }
+
+/* Stays in reach while the long lists scroll under it. */
+.summary {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius);
+    background-color: var(--color-surface);
+}
+
+.summary p { margin: 0; }
+
+.chosen,
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+
+.chosen h2 { margin: 0; font-size: var(--text-lg); font-weight: 700; }
+.chosen h2.empty { color: var(--color-text-muted); }
+.chosen p,
+.required,
+.actions p { color: var(--color-text-muted); font-size: var(--text-md); }
+
+/* Many sets must not push the lists off a small screen. */
+.picked {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 84px;
+    margin: 0;
+    padding: 3px;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.picked button { display: inline-flex; align-items: center; gap: 6px; }
+
+.primary:not(:disabled) { border-color: var(--color-action); background-color: var(--color-action); color: var(--color-on-action); }
+.primary:not(:disabled):hover { background-color: var(--color-action-hover); }
+.actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* The summary holds the top edge, so group names scroll with their pills. */
+.groups { margin-top: var(--space-4); }
+.groups > section > div { position: static; }
+
+.pill {
+    composes: pill from '../../styles/Shared.module.css';
+    gap: 6px;
+    /* Keeps a pill reached by keyboard clear of the summary. */
+    scroll-margin-top: 240px;
+}
+
+.pill[aria-pressed="true"] { border-color: var(--color-accent); background-color: var(--color-accent); color: var(--color-on-accent); }
+.pill[aria-disabled] { cursor: default; }
+.note { font-size: var(--text-sm); font-weight: 400; }
+
+/* One scrolling row, so the summary leaves a phone most of its screen. */
+@media (max-width: 640px) {
+    .picked { flex-wrap: nowrap; overflow-x: auto; }
+    .picked li { flex: none; }
+}

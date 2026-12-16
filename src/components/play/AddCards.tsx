@@ -58,7 +58,7 @@ const AddCards: React.FC<AddCardsProps> = ({ initialLink, onImport }) => {
 
     const link = parseImportLink(source);
     if (link === 'unknown') {
-      setMessage({ problem: true, text: 'That is not an Octobot page or a MarvelCDB deck. Paste a card, set, pack, list, search or deck page.' });
+      setMessage({ problem: true, text: 'That is not an Octobot page or a MarvelCDB deck. Paste a card, set, pack, list, search, deck or encounter page.' });
       return;
     }
     if (link === null) {
