@@ -587,4 +587,4 @@ owner: importing an exported deck into the simulator, which needs a login. See t
 
 ## Queued initiative - Encounter builder
 
-**Status:** Implemented and verified locally, 2026-12-16. Not deployed. See `ENCOUNTER_BUILDER_PLAN.md`.
+**Status:** Implemented and verified, 2026-12-16. Merged to `main` and live, 2026-12-16 (PR 10). See `ENCOUNTER_BUILDER_PLAN.md`.

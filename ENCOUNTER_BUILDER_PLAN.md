@@ -1,6 +1,6 @@
 # Encounter builder plan
 
-**Status:** E1 and E2 are implemented and verified locally, 2026-12-16. Not deployed.
+**Status:** E1 and E2 are implemented and verified. Merged to `main` and live, 2026-12-16 (PR 10).
 
 Pick one villain set and any number of modular sets by clicking pills like the homepage's. The result is
 one link. Paste it into the play area's **Add cards** box and the whole encounter lands on the table.
