@@ -9,6 +9,8 @@ export const sets = Array.from({ length: 24 }, (_, index) => ({
   Name: index % 5 === 0 ? `A Very Long Collection Name Number ${index + 1}` : `Set ${index + 1}`,
   Type: SET_TYPES[index % SET_TYPES.length],
   Official: true,
+  // The first villain set requires one modular set and recommends another.
+  ...(index === 1 ? { Modulars: 1, Requires: [uuid(3)], Recommends: [uuid(6)] } : {}),
 }));
 
 export const packs = Array.from({ length: 12 }, (_, index) => ({
@@ -23,6 +25,20 @@ const card = (Id, Name, overrides = {}) => ({
   Printings: [{ ArtificialId: Id, PackId: uuid(101), PackNumber: '1', SetId: HERO_SET_ID, SetNumber: '1', UniqueArt: true }],
   ...overrides,
 });
+
+const encounterCard = (Id, Name, Type, set) => card(Id, Name, {
+  Type, Classification: 'Encounter', Cost: null,
+  Printings: [{ ArtificialId: Id, PackId: uuid(101), PackNumber: '1', SetId: uuid(set), SetNumber: '1', UniqueArt: true }],
+});
+
+/** The cards of the first villain set, its required set, and its recommended set. */
+const encounterCards = [
+  encounterCard('91001', 'Test Villain', 'Villain', 2),
+  encounterCard('91002', 'Test Minion', 'Minion', 2),
+  encounterCard('91003', 'First Gem', 'Environment', 3),
+  encounterCard('91004', 'Second Gem', 'Environment', 3),
+  encounterCard('91005', 'Test Treachery', 'Treachery', 6),
+];
 
 export const cards = [
   card('90001', 'Tangled Strand', { Rules: `${'Choose a friendly character. '.repeat(6)}Place 1 web counter here.` }),
@@ -39,6 +55,8 @@ export const respond = url => {
   if (pathname !== '/query') return null;
   const input = searchParams.get('input') ?? '';
   if (input.includes('nothingmatches')) return [];
+  // Only an encounter asks for several sets at once.
+  if (/si:.*\|.*si:/.test(input)) return encounterCards;
   const id = input.match(/id:"(\w+)"/)?.[1];
   return id ? cards.filter(entry => entry.Id === id) : cards;
 };

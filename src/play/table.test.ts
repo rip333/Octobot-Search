@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   Action, EMPTY_TABLE, HistoryAction, MAX_HANDS, Owner, Table, applyAction, canRemoveHand, cardBack, counterKind, counterPosition,
-  findPile, historyReducer, openCounterSpot, parseTable, shuffledPile, startHistory, topCard, visibleSide,
+  findPile, historyReducer, isArtTurned, isLandscapeStack, openCounterSpot, parseTable, shuffledPile, startHistory, startingValue, topCard, visibleSide,
 } from './table';
 
 const side = (name: string, type = 'Event') => ({ name, type, image: null });
@@ -165,6 +165,49 @@ describe('decks and hands', () => {
   });
 });
 
+describe('which way a pile lies', () => {
+  const printed = { ...faces, s: { front: side('S', 'Side Scheme') }, m: { front: side('M', 'Main Scheme') } };
+  const pile = (cards: string[], { deck = false, faceUp = true } = {}): Action => ({
+    type: 'import', x: 0, y: 0, payload: { faces: printed, piles: [{ side: 'encounter', deck, cards: cards.map(code => ({ code, faceUp })) }] },
+  });
+  const lies = (table: Table, index = 0) =>
+    [isLandscapeStack(table, table.stacks[index]), isArtTurned(table, table.stacks[index]), table.stacks[index].rotation];
+  const turn = (table: Table, index = 0) => applyAction(table, { type: 'rotate', stackIds: [table.stacks[index].id], by: 90 });
+  const gather = (table: Table) => applyAction(table, { type: 'gather', stackIds: table.stacks.map(({ id }) => id) });
+  const UPRIGHT = [false, true, 0];
+
+  it('keeps a deck, discard or mixed pile upright when a scheme shows on it', () => {
+    expect(lies(run([pile(['s', 'a'], { deck: true })]))).toEqual(UPRIGHT);
+    expect(lies(gather(run([pile(['a']), pile(['s'])])))).toEqual(UPRIGHT);
+    const scheme = run([pile(['s'])]);
+    expect(lies(applyAction(scheme, { type: 'moveCards', cardIds: [scheme.stacks[0].cards[0].id], to: { kind: 'discard' } }))).toEqual(UPRIGHT);
+  });
+
+  it('leaves a lone scheme and the main scheme deck landscape', () => {
+    expect(lies(run([pile(['s'])]))).toEqual([true, false, 0]);
+    expect(lies(run([pile(['m', 'm'])]))).toEqual([true, false, 0]);
+  });
+
+  it('does not take a turn from a card that joins it, or that it lands on', () => {
+    // A turned card onto a deck, a deck onto a turned card, then two loose cards.
+    expect(lies(gather(turn(run([pile(['a', 'b'], { deck: true }), pile(['c'])]), 1)))[2]).toBe(0);
+    expect(lies(gather(turn(run([pile(['c']), pile(['a', 'b'], { deck: true })]))))[2]).toBe(0);
+    expect(lies(gather(turn(run([pile(['a']), pile(['b'])]))))[2]).toBe(0);
+  });
+
+  it('keeps a turn the player gave it as cards come and go', () => {
+    const deck = turn(run([pile(['a', 'b'], { deck: true }), pile(['s'])]));
+    expect(lies(gather(deck))).toEqual([false, true, 90]);
+  });
+
+  it('lays a scheme flat again when it leaves the pile', () => {
+    const deck = turn(run([pile(['s', 'a'], { deck: true })]));
+    const taken = applyAction(deck, { type: 'takeTop', stackId: deck.stacks[0].id });
+    expect(lies(taken, 1)).toEqual([true, false, 0]);
+    expect(taken.stacks[0].rotation).toBe(90);
+  });
+});
+
 describe('counters', () => {
   it('follows the card it is dropped on, and stays put when that card leaves', () => {
     let table = run([deckOf('player', ['a'], true), { type: 'addCounter', label: 'Damage', value: 0, x: 500, y: 500 }]);
@@ -260,9 +303,17 @@ describe('counters', () => {
     expect(new Set(table.counters.map(({ y }) => y)).size).toBe(4);
   });
 
-  it('has three numbered types, and reads any older label as one of them', () => {
+  it('reads every label, older ones too, as one of the types', () => {
     const kinds = [['Damage', 1], ['threat', 0], ['All purpose', 1], ['Health', 10], ['Web', 2], ['Stunned', null]] as const;
-    expect(kinds.map(([label, value]) => counterKind({ label, value }))).toEqual(['damage', 'threat', 'general', 'general', 'general', 'status']);
+    expect(kinds.map(([label, value]) => counterKind({ label, value }))).toEqual(['damage', 'threat', 'general', 'health', 'general', 'status']);
+  });
+
+  it('keeps one first player token, which moves when it is added again', () => {
+    const first = (x: number): Action => ({ type: 'addCounter', label: 'First player', value: startingValue('First player'), x, y: 900 });
+    const table = run([first(0), { type: 'addCounter', label: 'Health', value: startingValue('Health'), x: 0, y: 0 }, first(400)]);
+    expect(table.counters.map(({ label, value, x }) => [label, value, x])).toEqual([['Health', 10, 0], ['First player', null, 400]]);
+    expect(counterKind(table.counters[1])).toBe('first');
+    expect(parseTable(JSON.parse(JSON.stringify(table)))?.counters).toEqual(table.counters);
   });
 
   it('stays between 0 and 999, and markers have no number', () => {

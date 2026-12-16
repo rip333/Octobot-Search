@@ -6,6 +6,7 @@ import styles from './ToolNav.module.css';
 const TOOLS = [
   { href: '/', label: 'Search' },
   { href: '/deckbuilder', label: 'Deckbuilder' },
+  { href: '/encounter', label: 'Encounter builder' },
   { href: '/play', label: 'Play area' },
 ] as const;
 

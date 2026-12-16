@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ACCELERATION, Action, CARD_HEIGHT, COUNTER_TYPES, Owner, STATUS_CARDS, Stack, Table, findPile, openCounterSpot, startingValue, topCard,
+  ACCELERATION, Action, CARD_HEIGHT, COUNTER_TYPES, FIRST_PLAYER, HEALTH, Owner, STATUS_CARDS, Stack, Table, findPile, openCounterSpot, startingValue, topCard,
   visibleSide,
 } from '@/play/table';
 import styles from './PlayArea.module.css';
@@ -30,6 +30,7 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
   const menu = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(1);
   const [label, setLabel] = useState('');
+  const [health, setHealth] = useState(String(startingValue(HEALTH)));
 
   // Keep the menu on screen, then move focus into it and back again on close.
   useLayoutEffect(() => {
@@ -146,7 +147,12 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
         {single && (
           <fieldset>
             <legend>Counters</legend>
-            {[...COUNTER_TYPES, ACCELERATION, ...STATUS_CARDS].map(name => button(name, counter(name, startingValue(name))))}
+            {[...COUNTER_TYPES, ACCELERATION, FIRST_PLAYER, ...STATUS_CARDS].map(name => button(name, counter(name, startingValue(name))))}
+            <label>
+              Health
+              <input type="number" min={0} max={999} value={health} onChange={event => setHealth(event.target.value)} />
+            </label>
+            {button('Add health', counter(HEALTH, Math.max(0, Math.min(999, Math.trunc(Number(health)) || 0))))}
             <label>
               All purpose, named
               <input value={label} maxLength={20} onChange={event => setLabel(event.target.value)} />

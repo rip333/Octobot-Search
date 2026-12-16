@@ -65,12 +65,14 @@
 .play .tools button:nth-child(n + 5) { grid-column: span 6; }
 .play .tools button:nth-child(n + 7) { grid-column: span 4; }
 
-/* Four tokens, then three status cards. */
-.palette { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+/* Four named tokens, then a row of two small ones and three status cards, which need no names. */
+.palette { display: flex; flex-wrap: wrap; gap: 6px; }
 .palette button { touch-action: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
-.play .palette button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; grid-column: span 3; padding: 4px 0; border-radius: var(--radius); font-size: 0.68rem; letter-spacing: -0.02em; }
-.play .palette button[data-status] { grid-column: span 4; padding: 3px; }
+.play .palette button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: 1 1 calc(25% - 6px); min-width: 0; padding: 4px 0; border-radius: var(--radius); font-size: 0.68rem; letter-spacing: -0.02em; }
+.play .palette button[data-status] { flex: 1 1 50px; padding: 3px; }
+.play .palette button[data-small] { flex: 0 0 40px; padding: 2px; }
 .palette .token { width: auto; height: 40px; }
+.palette [data-small] .token { width: 34px; height: 34px; }
 
 .token { display: block; width: 50px; height: 50px; pointer-events: none; }
 .token[data-token='acceleration'] { width: auto; }
@@ -132,6 +134,9 @@
 .missing { display: block; box-sizing: border-box; width: 100%; height: 100%; border-radius: 5.5% / 3.8%; }
 .art[data-orientation='landscape'],
 .missing[data-orientation='landscape'] { border-radius: 3.8% / 5.5%; }
+/* A scheme on an upright pile: turned left, so turning the pile right makes it readable. */
+.art[data-turned],
+.missing[data-turned] { position: absolute; top: 50%; left: 50%; width: calc(100% / (var(--card-shape))); max-width: none; height: calc(100% * var(--card-shape)); transform: translate(-50%, -50%) rotate(-90deg); }
 /* Whole, whatever its shape: an unusual community image gets bars beside it, never a trim. */
 .art { object-fit: contain; background-color: var(--color-pill); pointer-events: none; }
 .back {
@@ -197,7 +202,7 @@
 .play .tray button { padding-inline: 10px; font-size: 0.85rem; }
 .emptyHand { margin: 0; padding-top: 12px; color: var(--color-text-muted); font-size: 0.9rem; }
 
-.hand { flex: 1 1 240px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 6px; margin: 8px 0 0; padding: 4px; overflow-y: auto; list-style: none; }
+.hand { flex: 1 1 240px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 6px; margin: 8px 0 0; padding: 4px; overflow-y: auto; list-style: none; }
 .hand li[data-dragged] { opacity: 0.3; }
 .play .hand button { display: block; width: 100%; height: auto; aspect-ratio: var(--card-shape); padding: 0; border: 0; border-radius: 7px; background: none; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
 

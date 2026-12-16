@@ -404,6 +404,49 @@ test.describe('with touch', () => {
   });
 });
 
+test('a health tracker takes a typed number, and digits elsewhere still draw', async ({ page }) => {
+  await page.goto('/play');
+  await addCards(page, '3x Haymaker\n3x Energy');
+  await palette(page, 'Health tracker').click();
+  await counter(page, 'Health: 10').hover();
+  await page.keyboard.type('45');
+  await expect(counter(page, 'Health: 45')).toBeVisible();
+  await expect(page.locator('[data-hand-card]')).toHaveCount(0);
+  // Both digits are one step.
+  await page.keyboard.press('Control+z');
+  await expect(counter(page, 'Health: 10')).toBeVisible();
+  await counter(page, 'Health: 10').click({ button: 'right' });
+  await expect(counter(page, 'Health: 9')).toBeVisible();
+
+  await counter(page, 'Health: 9').click();
+  // Its corner, as the tracker covers the middle.
+  const corner = { position: { x: 8, y: 8 } };
+  await stack(page, /^Hand 1 deck/).hover(corner);
+  await page.keyboard.press('2');
+  await expect(page.locator('[data-hand-card]')).toHaveCount(2);
+  await expect(counter(page, 'Health: 10')).toBeVisible();
+
+  // Without a keyboard, the card's menu sets it.
+  await stack(page, /^Hand 1 deck/).click({ button: 'right', ...corner });
+  const menu = page.getByRole('dialog', { name: 'Card actions' });
+  await menu.getByLabel('Health', { exact: true }).fill('14');
+  await menu.getByRole('button', { name: 'Add health' }).click();
+  await expect(counter(page, 'Health: 14')).toBeVisible();
+});
+
+test('the first player token passes between cards, and there is only ever one', async ({ page }) => {
+  await page.goto('/play');
+  await palette(page, 'First player token').click();
+  const before = await middle(token(page, 'First player'));
+  await addCards(page, '/card/90001');
+  await stack(page, 'Tangled Strand').click();
+  await palette(page, 'First player token').click();
+  await expect(token(page, 'First player')).toHaveCount(1);
+  expect(await middle(token(page, 'First player'))).not.toEqual(before);
+  await page.reload();
+  await expect(token(page, 'First player')).toHaveCount(1);
+});
+
 const token = (page: Page, name: string) => page.locator('[data-counter]').and(page.getByLabel(name, { exact: true }));
 
 test('an acceleration token has no number, and adding another is how it grows', async ({ page }) => {
@@ -782,6 +825,31 @@ test('a card image is shown whole, with nothing trimmed and no bars, wherever it
   await page.keyboard.up('Alt');
 });
 
+test('a discard pile stays upright under a sideways card, until it is turned', async ({ page }) => {
+  await page.goto('/play');
+  await addCards(page, '1x Haymaker\n1x Keep Up the Pressure');
+  await page.getByRole('button', { name: 'Draw a card' }).click();
+  await page.getByRole('button', { name: 'Draw a card' }).click();
+  const discard = async (name: string) => {
+    await page.locator('[data-hand-card]').and(page.getByLabel(name)).click();
+    await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Discard' }).click();
+  };
+  await discard('Haymaker');
+  await discard('Keep Up the Pressure');
+  const pile = stack(page, /^Hand 1 discard 2 cards, Keep Up the Pressure$/);
+  const shape = async (locator: Locator) => { const { x, y, width, height } = (await locator.boundingBox())!; return { x, y, width, height }; };
+  const upright = await shape(pile);
+  expect(upright.height).toBeGreaterThan(upright.width * 1.3);
+  // The turned art fills the pile exactly.
+  const art = await shape(pile.locator('img'));
+  for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(art[side] - upright[side])).toBeLessThan(1);
+
+  await pile.focus();
+  await page.keyboard.press('e');
+  const turned = await shape(pile);
+  expect(turned.width).toBeGreaterThan(turned.height * 1.3);
+});
+
 test.describe('the search window', () => {
   const openSearch = async (page: Page) => {
     await page.goto('/play');
@@ -1075,6 +1143,9 @@ test('a large hand scrolls inside the panel instead of growing the page', async 
   await expect(palette(page, 'Damage counter')).toBeInViewport();
   const hand = await page.getByRole('list', { name: 'Hand 1' }).evaluate(list => [list.scrollHeight > list.clientHeight, list.clientHeight > 200]);
   expect(hand).toEqual([true, true]);
+  // Two to a row, so the cards are large enough to read.
+  const tops = await page.locator('[data-hand-card]').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().top));
+  expect(tops.filter(top => top === tops[0])).toHaveLength(2);
 });
 
 test('a face-down card shows the printed back for its type', async ({ page }) => {
@@ -1098,7 +1169,7 @@ for (const path of ['/deckbuilder', '/play']) {
     if (path === '/play') {
       await addCards(page, COLLECTION);
       await page.getByRole('button', { name: 'Draw a card' }).click();
-      for (const name of ['Damage counter', 'Threat counter', 'All purpose counter', 'Acceleration counter', 'Stunned status card']) await palette(page, name).click();
+      for (const name of ['Damage counter', 'Threat counter', 'All purpose counter', 'Acceleration counter', 'First player token', 'Health tracker', 'Stunned status card']) await palette(page, name).click();
     } else {
       await page.getByRole('combobox', { name: 'Hero' }).selectOption('spider_man');
     }

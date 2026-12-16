@@ -5,6 +5,7 @@ import { requestJson } from './http';
 import {
   UpstreamDataError,
   isRecord,
+  optionalNumber,
   optionalStringValue,
   parseUpstreamList,
   requiredString,
@@ -79,15 +80,23 @@ export const parseCerebroCards = (value: unknown): Card[] => {
   return value.map(parseCard);
 };
 
+const idList = (value: unknown): string[] | undefined => {
+  const ids = Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+  return ids.length > 0 ? ids : undefined;
+};
+
 const parseSet = (value: unknown, index: number): CardSet => {
   if (!isRecord(value)) throw new CerebroResponseError(`Set at index ${index} is not an object.`);
 
   try {
-    return {
+    return withoutUndefined({
       Id: requiredString(value.Id, 'Id'),
       Name: requiredString(value.Name, 'Name'),
       Type: stringValue(value.Type),
-    };
+      Requires: idList(value.Requires),
+      Recommends: idList(value.Recommends),
+      Modulars: optionalNumber(value.Modulars),
+    });
   } catch (error) {
     if (error instanceof UpstreamDataError) {
       throw new CerebroResponseError(`Set at index ${index}: ${error.message}`);

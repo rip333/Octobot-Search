@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { readStored, writeStored } from '@/utils/browserStorage';
 import {
-  ACCELERATION, Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Destination, Rotation, STACK_DISTANCE, STATUS_CARDS, Stack, Table, cardBack,
+  ACCELERATION, Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Counter, Destination, FIRST_PLAYER, HEALTH, Rotation, STACK_DISTANCE, STATUS_CARDS, Stack, Table, cardBack,
   counterKind, counterPosition, findPile,
-  historyReducer, openCounterSpot, parseTable, shuffledPile, startHistory, startingValue, topCard, turned, visibleSide,
+  historyReducer, isArtTurned, isLandscapeStack, openCounterSpot, parseTable, shuffledPile, startHistory, startingValue, topCard, turned, visibleSide,
 } from '@/play/table';
-import { isLandscapeType } from '@/utils/cardImage';
 import { NEWEST_PACK } from '@/utils/cardCatalog';
 import ActionMenu, { MenuTarget, ownerLabel } from './ActionMenu';
 import AddCards from './AddCards';
@@ -60,6 +59,9 @@ const loadTable = (): { table: Table | null; unreadable: boolean } => {
 /** Whether a drag has already changed the table before its drop. */
 const hasChanged = (drag: Extract<Drag, { kind: 'stacks' }>): boolean => drag.taken || Boolean(drag.flipped || drag.turned);
 
+/** How long after one digit the next still belongs to the same number. */
+const TYPING_MS = 1500;
+
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const topFirst = (stack: Stack) => [...stack.cards].reverse().map(card => card.id);
 const clampZoom = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
@@ -97,6 +99,8 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   const hovered = useRef<{ stackId?: string; cardId?: string; counterId?: string }>({});
   /** The press in progress, before it has moved far enough to be a drag. `card` is set when it holds cards, so keys can act on them. */
   const press = useRef<{ start: Point; begin: () => Drag; card?: boolean; timer?: number; pile?: { id: string; since: number; lifted: boolean } } | null>(null);
+  /** The number being typed on a health tracker, so a second digit joins the first. */
+  const typed = useRef({ counterId: '', text: '', at: 0 });
   /** The pile held long enough to move whole, shown before it moves. */
   const [lifted, setLifted] = useState<string | null>(null);
   const suppressClick = useRef(false);
@@ -516,6 +520,20 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     act(counter?.value === null ? { type: 'removeCounter', counterId } : { type: 'changeCounter', counterId, by: -1 });
   };
 
+  /** The health tracker that digits go to: the one under the pointer, or the focused one until the pointer moves. */
+  const healthToType = (event: KeyboardEvent) => {
+    const id = 'counterId' in hovered.current ? hovered.current.counterId
+      : event.target instanceof Element ? event.target.closest<HTMLElement>('[data-counter]')?.dataset.counter : undefined;
+    return table.counters.find(counter => counter.id === id && counterKind(counter) === 'health');
+  };
+
+  const typeHealth = ({ id, value }: Counter, digit: string) => {
+    const joins = typed.current.counterId === id && Date.now() - typed.current.at < TYPING_MS && typed.current.text.length < 3;
+    const text = joins ? typed.current.text + digit : digit;
+    typed.current = { counterId: id, text, at: Date.now() };
+    act({ type: 'changeCounter', counterId: id, by: Number(text) - (value ?? 0) }, joins);
+  };
+
   const onCounterKey = (event: React.KeyboardEvent, counterId: string) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const by = ['ArrowUp', 'ArrowRight', '+', '=', 'Enter', ' '].includes(event.key) ? 1
@@ -624,6 +642,13 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
       return;
     }
     if (event.altKey) return;
+
+    const health = !event.shiftKey && /^\d$/.test(event.key) ? healthToType(event) : undefined;
+    if (health) {
+      if (!event.repeat) typeHealth(health, event.key);
+      handled();
+      return;
+    }
 
     const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
     if (digit) {
@@ -761,6 +786,14 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
               {name}
             </button>
           ))}
+          {[FIRST_PLAYER, HEALTH].map(name => (
+            <button
+              key={name} type="button" data-new-counter={name} data-small="" title={name}
+              aria-label={name === HEALTH ? 'Add Health tracker' : 'Add First player token'} onClick={() => addCounter(name)}
+            >
+              <CounterToken label={name} value={startingValue(name)} />
+            </button>
+          ))}
           {STATUS_CARDS.map(name => (
             <button key={name} type="button" data-new-counter={name} data-status="" aria-label={`Add ${name} status card`} onClick={() => addCounter(name)}>
               <CounterToken label={name} value={null} />
@@ -787,6 +820,8 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
             <li>Shift and drag the table to select several.</li>
             <li>Drag a counter onto a card or the table. A click adds it to the selected card.</li>
             <li>Click a counter to raise it. Right-click or long-press to lower it, or to remove one without a number. Drag it back here to remove it.</li>
+            <li>Point at a health tracker and type a number to set it.</li>
+            <li>There is one first player token, so adding it again moves it.</li>
             <li>A status card hangs below the card you drop it on. Click it, or hold Alt, to read it.</li>
             <li>Right-click or long-press a card, or press Enter, for every action.</li>
             <li>F flips, and Q and E turn, even while you hold a card or pile. Delete sends cards to the trash, and the Trash button gets them back. R shuffles. 1 to 9 draws. Arrows move. Hold Alt to enlarge.</li>
@@ -814,12 +849,12 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         <div className={styles.world} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
           {inDomOrder.map(stack => {
             const side = visibleSide(table, topCard(stack));
-            const sideways = side !== null && isLandscapeType(side.type);
+            const sideways = isLandscapeStack(table, stack);
             const width = sideways ? CARD_HEIGHT : CARD_WIDTH;
             const height = sideways ? CARD_WIDTH : CARD_HEIGHT;
             const dragged = isDragged(stack.id);
             const shuffle = shuffles.find(({ stackId }) => stackId === stack.id);
-            const card = <CardView side={side} back={cardBack(table, topCard(stack))} />;
+            const card = <CardView side={side} back={cardBack(table, topCard(stack))} turned={isArtTurned(table, stack)} />;
             const x = stack.x + (dragged && offset ? offset.x : 0) - width / 2;
             const y = stack.y + (dragged && offset ? offset.y : 0) - height / 2;
             return (
@@ -901,12 +936,12 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
                 aria-valuenow={counter.value}
                 aria-valuemin={0}
                 aria-valuemax={999}
-                title="Click to raise, right-click to lower, drag to move"
+                title={`Click to raise, right-click to lower, ${kind === 'health' ? 'type a number to set it, ' : ''}drag to move`}
                 onClick={() => act({ type: 'changeCounter', counterId: counter.id, by: 1 })}
                 {...shared}
               >
                 <CounterToken {...counter} />
-                {!(COUNTER_TYPES as readonly string[]).includes(counter.label) && <span className={styles.counterName}>{counter.label}</span>}
+                {![...COUNTER_TYPES, HEALTH].includes(counter.label) && <span className={styles.counterName}>{counter.label}</span>}
               </div>
             );
           })}
