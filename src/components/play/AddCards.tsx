@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DecklistLine, parseDecklist } from '@/deck/deckText';
-import { CONFIRM_ABOVE, buildPiles, cardCount, cardsFromDecklist, parseImportLink } from '@/play/importCards';
-import { ImportError, loadImport } from '@/play/loadImport';
+import { Decklist, readDecklist } from '@/deck/deckText';
+import { CONFIRM_ABOVE, cardCount, mergeEntries, parseImportLink, pilesForHero } from '@/play/importCards';
+import { ImportError, loadImport, loadMarvelCdbDeck } from '@/play/loadImport';
 import { ImportPayload } from '@/play/table';
 import styles from './PlayArea.module.css';
 
@@ -15,57 +15,59 @@ const AddCards: React.FC<AddCardsProps> = ({ initialLink, onImport }) => {
   const [text, setText] = useState(initialLink ?? '');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ problem: boolean; text: string } | null>(null);
-  /** Decklist lines waiting for the player to settle which card they mean. */
-  const [lines, setLines] = useState<DecklistLine[] | null>(null);
+  /** A decklist waiting for the player to settle which card they mean. */
+  const [list, setList] = useState<Decklist | null>(null);
   const [choices, setChoices] = useState<Record<number, string>>({});
+  /** A very large import waiting for a yes. A browser confirm box would end full screen. */
+  const [large, setLarge] = useState<{ payload: ImportPayload; note: string } | null>(null);
   const request = useRef<AbortController | null>(null);
   const started = useRef(false);
 
-  const finish = (payload: ImportPayload, note = '') => {
+  const finish = (payload: ImportPayload, note = '', confirmed = false) => {
     const count = cardCount(payload);
     if (count === 0) {
       setMessage({ problem: true, text: 'No cards to add.' });
       return;
     }
-    if (count > CONFIRM_ABOVE && !window.confirm(`Add ${count} cards to the table?`)) return;
+    if (count > CONFIRM_ABOVE && !confirmed) {
+      setLarge({ payload, note });
+      return;
+    }
     onImport(payload);
-    setLines(null);
+    setLarge(null);
+    setList(null);
     setText('');
     setMessage({ problem: false, text: `Added ${count} ${count === 1 ? 'card' : 'cards'}.${note}` });
   };
 
-  const addLines = (ready: DecklistLine[], chosen: Record<number, string>) => {
-    const entries = ready.flatMap((line, index) => {
+  const addList = ({ lines, heroId }: Decklist, chosen: Record<number, string>) => {
+    const entries = lines.flatMap((line, index) => {
       const card = line.matches.length === 1 ? line.matches[0] : line.matches.find(({ id }) => id === chosen[index]);
       return card ? [{ card, copies: line.copies }] : [];
     });
-    // The same card on two lines is one entry with both counts.
-    const merged = new Map<string, (typeof entries)[number]>();
-    for (const { card, copies } of entries) {
-      merged.set(card.id, { card, copies: copies + (merged.get(card.id)?.copies ?? 0) });
-    }
-    const skipped = ready.length - entries.length;
-    finish(buildPiles(cardsFromDecklist([...merged.values()])),
+    const skipped = lines.length - entries.length;
+    finish(pilesForHero(heroId, mergeEntries(entries)),
       skipped > 0 ? ` Skipped ${skipped} ${skipped === 1 ? 'line' : 'lines'}.` : '');
   };
 
   const add = async (source: string) => {
     request.current?.abort();
     setMessage(null);
-    setLines(null);
+    setList(null);
+    setLarge(null);
 
     const link = parseImportLink(source);
     if (link === 'unknown') {
-      setMessage({ problem: true, text: 'That is not an Octobot page with cards. Paste a card, set, pack, list or search page.' });
+      setMessage({ problem: true, text: 'That is not an Octobot page or a MarvelCDB deck. Paste a card, set, pack, list, search or deck page.' });
       return;
     }
     if (link === null) {
-      const parsed = parseDecklist(source);
-      if (parsed.length === 0) setMessage({ problem: true, text: 'Paste an Octobot page link or a decklist first.' });
-      else if (parsed.every(({ matches }) => matches.length === 1)) addLines(parsed, {});
+      const parsed = readDecklist(source);
+      if (parsed.lines.length === 0) setMessage({ problem: true, text: 'Paste an Octobot page link or a decklist first.' });
+      else if (parsed.lines.every(({ matches }) => matches.length === 1)) addList(parsed, {});
       else {
         setChoices({});
-        setLines(parsed);
+        setList(parsed);
       }
       return;
     }
@@ -74,8 +76,10 @@ const AddCards: React.FC<AddCardsProps> = ({ initialLink, onImport }) => {
     request.current = controller;
     setBusy(true);
     try {
-      const payload = await loadImport(link, controller.signal);
-      if (!controller.signal.aborted) finish(payload);
+      const { payload, note } = link.kind === 'marvelcdb'
+        ? await loadMarvelCdbDeck(link, controller.signal)
+        : { payload: await loadImport(link, controller.signal), note: '' };
+      if (!controller.signal.aborted) finish(payload, note);
     } catch (error) {
       if (!controller.signal.aborted) {
         setMessage({ problem: true, text: error instanceof ImportError ? error.message : 'Those cards could not be loaded. Please try again.' });
@@ -93,7 +97,7 @@ const AddCards: React.FC<AddCardsProps> = ({ initialLink, onImport }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per arrival, not whenever `add` is rebuilt.
   }, [initialLink]);
 
-  const unsettled = lines?.flatMap((line, index) => (line.matches.length === 1 ? [] : [{ line, index }])) ?? [];
+  const unsettled = list?.lines.flatMap((line, index) => (line.matches.length === 1 ? [] : [{ line, index }])) ?? [];
 
   return (
     <form
@@ -104,10 +108,10 @@ const AddCards: React.FC<AddCardsProps> = ({ initialLink, onImport }) => {
       <label htmlFor="add-cards">Add cards</label>
       <textarea
         id="add-cards"
-        rows={3}
+        rows={2}
         value={text}
-        placeholder={'An Octobot page link, or a decklist:\n3x Drop Kick'}
-        onChange={event => { setText(event.target.value); setLines(null); }}
+        placeholder={'Page or MarvelCDB link,\nor a decklist'}
+        onChange={event => { setText(event.target.value); setList(null); setLarge(null); }}
         onKeyDown={event => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit();
         }}
@@ -115,7 +119,15 @@ const AddCards: React.FC<AddCardsProps> = ({ initialLink, onImport }) => {
       <button type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add'}</button>
       <p role={message?.problem ? 'alert' : 'status'} className={message?.problem ? styles.problem : undefined}>{message?.text}</p>
 
-      {lines && (
+      {large && (
+        <div className={styles.choices} role="group" aria-label="Large import">
+          <p role="alert">Add {cardCount(large.payload)} cards to the table?</p>
+          <button type="button" onClick={() => finish(large.payload, large.note, true)}>Add them all</button>
+          <button type="button" onClick={() => setLarge(null)}>Cancel</button>
+        </div>
+      )}
+
+      {list && (
         <div className={styles.choices}>
           <p>Choose a card for each of these lines:</p>
           {unsettled.map(({ line, index }) => (line.matches.length === 0
@@ -133,7 +145,7 @@ const AddCards: React.FC<AddCardsProps> = ({ initialLink, onImport }) => {
                 </select>
               </label>
             )))}
-          <button type="button" onClick={() => addLines(lines, choices)}>Add these cards</button>
+          <button type="button" onClick={() => addList(list, choices)}>Add these cards</button>
         </div>
       )}
     </form>

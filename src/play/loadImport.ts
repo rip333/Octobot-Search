@@ -2,6 +2,7 @@ import { fetchCerebroCards } from '@/api/cerebro';
 import { OFFICIAL_ONLY, all, any, predicate, serializeCerebroQuery } from '@/api/cerebroQuery';
 import { collectionQuery } from '@/api/collectionQuery';
 import { requestJson } from '@/api/http';
+import { fetchMarvelCdbDeck } from '@/api/marvelcdb';
 import { isRecord } from '@/api/parse';
 import { UpstreamResult, isUpstreamFailure } from '@/api/result';
 import { loadDeck } from '@/deck/storage';
@@ -9,7 +10,7 @@ import { Card } from '@/models/Card';
 import type { MerlinSetResponse } from '@/pages/api/browse/merlin/[pack]';
 import { searchCards } from '@/searchCards';
 import { checkSearchText } from '@/utils/searchText';
-import { ImportLink, buildPiles, cardsFromPage, pilesFromDeck } from './importCards';
+import { ImportLink, buildPiles, cardsFromPage, pilesFromDeck, pilesFromMarvelCdb } from './importCards';
 import { ImportPayload } from './table';
 
 /** A problem worth showing the player as written. */
@@ -49,8 +50,21 @@ const loadCard = async (id: string, signal: AbortSignal): Promise<ImportPayload>
   return buildPiles([wanted]);
 };
 
+/** A MarvelCDB deck by its number. `note` tells the player about cards that could not come along. */
+export const loadMarvelCdbDeck = async (
+  { list, id }: Extract<ImportLink, { kind: 'marvelcdb' }>, signal: AbortSignal,
+): Promise<{ payload: ImportPayload; note: string }> => {
+  const result = await fetchMarvelCdbDeck(list, id, signal);
+  // A browser cannot tell a private deck from a lost connection, so one message covers both.
+  if (result.status !== 'success') {
+    throw new ImportError('MarvelCDB did not send that deck. It may be private, or the site may be down. Paste its text export instead.');
+  }
+  const { payload, unknown } = pilesFromMarvelCdb(result.data);
+  return { payload, note: unknown > 0 ? ` ${unknown} ${unknown === 1 ? 'card is' : 'cards are'} not in the catalog yet.` : '' };
+};
+
 /** Fetches the cards behind an Octobot link with the same calls its page makes. */
-export const loadImport = async (link: ImportLink, signal: AbortSignal): Promise<ImportPayload> => {
+export const loadImport = async (link: Exclude<ImportLink, { kind: 'marvelcdb' }>, signal: AbortSignal): Promise<ImportPayload> => {
   switch (link.kind) {
     case 'deck': {
       const deck = loadDeck();

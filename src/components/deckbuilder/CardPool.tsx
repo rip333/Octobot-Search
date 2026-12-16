@@ -1,15 +1,23 @@
-import React, { useMemo, useState } from 'react';
-import { Deck, copyLimit, isAllowed } from '@/deck/deck';
-import { ASPECTS, BASIC, CatalogCard, DECK_POOL } from '@/utils/cardCatalog';
-import { normalizeSearchText } from '@/utils/searchText';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Deck, copyLimit } from '@/deck/deck';
+import { NO_FILTER, POOL_TYPES, PoolFilter, filterPool } from '@/deck/poolFilter';
+import { ASPECTS, BASIC, CatalogCard } from '@/utils/cardCatalog';
 import CardRulesText from '../card-rules-text/CardRulesText';
+import Chips, { Chip } from './Chips';
+import HoverCard, { HoverTarget } from './HoverCard';
 import styles from './Deckbuilder.module.css';
 
 const PAGE_SIZE = 60;
-const TYPES = Array.from(new Set(DECK_POOL.map(card => card.type))).sort();
-/** Name, subname and traits, prepared once so typing stays quick. */
-const SEARCHABLE = new Map(DECK_POOL.map(card =>
-  [card.id, normalizeSearchText([card.name, card.subname, ...card.traits].join(' '))]));
+/** Long enough that crossing the list does not load every card on the way. */
+const HOVER_DELAY_MS = 80;
+
+/** Named apart from the buttons above the list, which choose the deck's own aspect. */
+const ASPECT_CHIPS: Chip[] = [...ASPECTS, BASIC].map(value => ({ value, name: `Show ${value} cards` }));
+const TYPE_CHIPS: Chip[] = POOL_TYPES.map(value => ({ value, name: value }));
+const COST_CHIPS: Chip[] = ['0', '1', '2', '3', '4', '5'].map(value =>
+  (value === '5' ? { value, name: 'Cost 5 or more', face: '5+' } : { value, name: `Cost ${value}` }));
+const RESOURCE_CHIPS: Chip[] = [['p', 'Physical'], ['m', 'Mental'], ['e', 'Energy'], ['w', 'Wild']].map(([value, name]) =>
+  ({ value, name, face: <CardRulesText text={`{${value}}`} /> }));
 
 interface CardPoolProps {
   deck: Deck;
@@ -18,74 +26,74 @@ interface CardPoolProps {
 }
 
 const CardPool: React.FC<CardPoolProps> = ({ deck, onChange, onPreview }) => {
-  const [text, setText] = useState('');
-  const [aspect, setAspect] = useState('allowed');
-  const [type, setType] = useState('');
-  const [cost, setCost] = useState('');
-  const [resource, setResource] = useState('');
+  const [filter, setFilter] = useState<PoolFilter>(NO_FILTER);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [hovered, setHovered] = useState<HoverTarget | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
 
-  const matches = useMemo(() => {
-    const words = normalizeSearchText(text).split(' ').filter(Boolean);
-    return DECK_POOL.filter(card =>
-      (aspect === 'allowed' ? isAllowed(deck, card) : aspect === 'all' || card.aspect === aspect)
-      && (!type || card.type === type)
-      && (!cost || (card.cost !== null && (cost === '5' ? card.cost >= 5 : card.cost === Number(cost))))
-      && (!resource || card.resources.includes(resource))
-      && words.every(word => SEARCHABLE.get(card.id)?.includes(word)),
-    ).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  }, [deck, text, aspect, type, cost, resource]);
+  const matches = useMemo(() => filterPool(deck, filter), [deck, filter]);
+  const visible = matches.slice(0, shown);
+
+  const endHover = () => {
+    window.clearTimeout(hoverTimer.current);
+    setHovered(null);
+  };
+
+  /** Mouse only: a tap also enters the row, and would leave the image stuck there. */
+  const startHover = (card: CatalogCard) => (event: React.PointerEvent<HTMLLIElement>) => {
+    if (event.pointerType !== 'mouse') return;
+    window.clearTimeout(hoverTimer.current);
+    const row = event.currentTarget;
+    hoverTimer.current = window.setTimeout(() => {
+      const { top, height } = row.getBoundingClientRect();
+      const right = row.lastElementChild?.getBoundingClientRect().left ?? 0;
+      setHovered({ card, right, middle: top + height / 2 });
+    }, HOVER_DELAY_MS);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') endHover();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.clearTimeout(hoverTimer.current);
+    };
+  }, []);
 
   /** Any new filter starts again from the first page. */
-  const filter = (set: (value: string) => void) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    set(event.target.value);
+  const change = (next: Partial<PoolFilter>) => {
+    setFilter(current => ({ ...current, ...next }));
     setShown(PAGE_SIZE);
   };
+  const toggle = (key: Exclude<keyof PoolFilter, 'search'>) => (value: string) =>
+    change({ [key]: filter[key].includes(value) ? filter[key].filter(chosen => chosen !== value) : [...filter[key], value] });
 
   return (
     <section aria-labelledby="pool-heading" className={styles.pool}>
       <h2 id="pool-heading">Cards</h2>
+      <label className={styles.search}>
+        Name, trait or card text
+        <input type="search" value={filter.search} placeholder='Nick Fury, Avenger, or "draw 1 card"' onChange={event => change({ search: event.target.value })} />
+      </label>
       <div className={styles.filters}>
-        <label className={styles.wide}>Name or trait<input type="search" value={text} onChange={filter(setText)} /></label>
-        <label>Aspect
-          <select value={aspect} onChange={filter(setAspect)}>
-            <option value="allowed">Allowed in this deck</option>
-            <option value="all">Every aspect</option>
-            {[...ASPECTS, BASIC].map(name => <option key={name}>{name}</option>)}
-          </select>
-        </label>
-        <label>Type
-          <select value={type} onChange={filter(setType)}>
-            <option value="">Any</option>
-            {TYPES.map(name => <option key={name}>{name}</option>)}
-          </select>
-        </label>
-        <label>Cost
-          <select value={cost} onChange={filter(setCost)}>
-            <option value="">Any</option>
-            {['0', '1', '2', '3', '4'].map(value => <option key={value}>{value}</option>)}
-            <option value="5">5 or more</option>
-          </select>
-        </label>
-        <label>Resource
-          <select value={resource} onChange={filter(setResource)}>
-            <option value="">Any</option>
-            <option value="p">Physical</option>
-            <option value="m">Mental</option>
-            <option value="e">Energy</option>
-            <option value="w">Wild</option>
-          </select>
-        </label>
+        <Chips label="Aspect" options={ASPECT_CHIPS} chosen={filter.aspects} onToggle={toggle('aspects')} />
+        <Chips label="Type" options={TYPE_CHIPS} chosen={filter.types} onToggle={toggle('types')} />
+        <Chips label="Cost" options={COST_CHIPS} chosen={filter.costs} onToggle={toggle('costs')} />
+        <Chips label="Resource" options={RESOURCE_CHIPS} chosen={filter.resources} onToggle={toggle('resources')} />
       </div>
 
-      <p role="status">{matches.length} {matches.length === 1 ? 'card' : 'cards'}</p>
-      {matches.length === 0 && <p>No cards match. Clear a filter or choose another aspect.</p>}
+      <p role="status">
+        {matches.length} {matches.length === 1 ? 'card' : 'cards'}{filter.aspects.length === 0 && ' allowed in this deck'}
+      </p>
+      {matches.length === 0 && <p>No cards match. Change the search or turn a filter off.</p>}
 
       <ul className={styles.list}>
-        {matches.slice(0, shown).map(card => {
+        {visible.map(card => {
           const copies = deck.cards[card.id] ?? 0;
           return (
-            <li key={card.id} data-aspect={card.aspect}>
+            <li key={card.id} data-aspect={card.aspect} onPointerEnter={startHover(card)} onPointerLeave={endHover}>
               <button type="button" className={styles.name} onClick={() => onPreview(card)}>
                 <span>{card.name}{card.subname && <small> {card.subname}</small>}</span>
                 <small>
@@ -102,6 +110,8 @@ const CardPool: React.FC<CardPoolProps> = ({ deck, onChange, onPreview }) => {
           );
         })}
       </ul>
+      {/* A row that a filter removes never reports the mouse leaving it. */}
+      {hovered && visible.includes(hovered.card) && <HoverCard target={hovered} />}
       {matches.length > shown && (
         <button type="button" onClick={() => setShown(count => count + PAGE_SIZE)}>
           Show {Math.min(PAGE_SIZE, matches.length - shown)} more

@@ -43,7 +43,9 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
   pages and the play area so both always see the same cards.
 - `src/utils/cardCatalog.ts` — player cards, hero kits, deck limits, and printed copies from
   `src/data/card-catalog.json`. Rebuild after each release with `node scripts/build-card-catalog.mjs`. It is
-  large: only the deckbuilder and play area may import it.
+  large: only the deckbuilder and play area may import it. The same script writes `src/data/card-text.json`, the
+  rules text only `src/deck/poolFilter.ts` (the deckbuilder's card search) reads, and
+  `src/data/marvelcdb-import.json`, the pack names only `src/deck/marvelCdbText.ts` reads.
 - `src/deck/` — deck rules, export text, and browser storage for `/deckbuilder`. Export only, one deck.
 - `src/play/table.ts` — the play area's state. Every change goes through `applyAction`; a randomized test
   proves no action loses or duplicates a card. `importCards.ts` turns a page, deck, or list into piles.

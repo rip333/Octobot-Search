@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CatalogCard, DECK_POOL, catalogCard } from '@/utils/cardCatalog';
 import { Deck, EMPTY_DECK, chooseHero, deckSize, isAllowed, parseDeck, setCopies, toggleAspect, validateDeck } from './deck';
-import { formatDeckText, parseDecklist } from './deckText';
+import { formatDeckText, readDecklist } from './deckText';
 
 const pool = (test: (card: CatalogCard) => boolean, count: number) => {
   const cards = DECK_POOL.filter(test).slice(0, count);
@@ -114,12 +114,12 @@ describe('deck text', () => {
   });
 
   it('reads the same text back, tolerating spacing and a missing count', () => {
-    const lines = parseDecklist('3x Drop Kick\r\n\n 2 drop kick \nDrop Kick\n1x Nobody At All');
+    const { lines } = readDecklist('3x Drop Kick\r\n\n 2 drop kick \nDrop Kick\n1x Nobody At All');
     expect(lines.map(line => [line.copies, line.matches.length])).toEqual([[3, 1], [2, 1], [1, 1], [1, 0]]);
   });
 
   it('never guesses between cards that share a name, but accepts a subname', () => {
-    expect(parseDecklist('1x Spider-Man')[0].matches.length).toBeGreaterThan(1);
-    expect(parseDecklist('1x Spider-Man (Hobie Brown)')[0].matches.map(card => card.subname)).toEqual(['Hobie Brown']);
+    expect(readDecklist('1x Spider-Man').lines[0].matches.length).toBeGreaterThan(1);
+    expect(readDecklist('1x Spider-Man (Hobie Brown)').lines[0].matches.map(card => card.subname)).toEqual(['Hobie Brown']);
   });
 });

@@ -26,6 +26,9 @@
     --color-on-field: #14202e;
     --color-field-hint: #566575;
     --color-focus: #ffffff;
+    --color-damage: #f97316;
+    --color-threat: #facc15;
+    --color-counter: #34c759;
 
     --text-sm: 0.8125rem;
     --text-md: 0.9375rem;

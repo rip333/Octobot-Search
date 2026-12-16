@@ -105,7 +105,7 @@ and reconciled.
 
 ### P1.1 - Default search relevance
 
-**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+**Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6).
 `src/utils/searchRelevance.ts`.
 
 - Add a pure scorer over the cards already returned by Cerebro; do not change query matching or add a
@@ -122,7 +122,7 @@ and reconciled.
 
 ### P1.2 - Bound search input
 
-**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+**Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6).
 `src/utils/searchText.ts`, using the proposed 200-character and 12-term limits. Quoted whitespace, which
 previously requested every official card, is now treated as blank.
 
@@ -134,7 +134,7 @@ previously requested every official card, is now treated as blank.
 
 ### P1.3 - Explain why a result matched
 
-**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+**Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6).
 
 - Reuse scorer metadata to show one short, plain-text matched excerpt from the highest-priority matching
   field, centered around the first match and bounded in length.
@@ -145,7 +145,7 @@ previously requested every official card, is now treated as blank.
 
 ### P1.4 - Put sort and filters in the URL
 
-**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+**Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6).
 Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 
 - Define one canonical, compact query-string schema for sort, classifications, types, and traits on
@@ -157,7 +157,7 @@ Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 
 ### P1.5 - Add a tiny browser regression suite
 
-**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+**Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6).
 `npm run test:e2e`. Screenshot baselines were left out because they differ between Windows and Linux CI.
 
 - Add Playwright only for gaps jsdom cannot cover: homepage Classification/Type navigation, responsive
@@ -183,7 +183,7 @@ Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 
 ### P1.7 - Baseline response security headers
 
-**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged.
+**Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6).
 
 - Add `nosniff`, a conservative Referrer Policy, a minimal Permissions Policy, and framing protection
   through `next.config.js`, following the installed Next.js 16 documentation.
@@ -215,7 +215,7 @@ Keys: `sort`, `in`, `kind`, `trait`; see `src/utils/filterQuery.ts`.
 ## Queued design exploration - two parallel UI redesigns
 
 **Status:** The owner chose a mix on 2026-12-16 and it is implemented: A's design, plus B's set and pack names,
-previous and next links, and no bulk prefetching. On branch `feature/search-deckbuilder-play`; not merged.
+previous and next links, and no bulk prefetching. Merged to `main` and live, 2026-12-16 (PR 6).
 The prototypes remain in `../redesign-attempts/`.
 Priority relative to the remaining search-quality roadmap is unassigned. Keep the current active
 slice unchanged. This is one bounded exploration slice with two isolated agent attempts, followed by
@@ -471,7 +471,7 @@ Deploys, cold regions and eviction may cause additional reads. Do not describe C
   Follow-up review fix rejects structurally incomplete raster files before cacheable success;
   success fixtures now contain complete locally generated images. See `RUNNING.md`.
   **Production check, 2026-12-16:** this endpoint is already live on `main`. One image returned MISS, then HIT
-  twice from a client without cookies, with the documented cache headers. Not checked: 404 expiry, cold
+  twice from a client without cookies, with the documented cache headers. A missing image expired after 60 seconds. Not checked: cold
   regions, or account quota.
 - [ ] After separately authorized preview deployment, prove ordinary repeated GETs show a Vercel CDN HIT,
   browser reload/navigation can use cached bytes, and a second client reuses the shared cached response.
@@ -582,5 +582,5 @@ Rationale and owner direction:
 
 ## Queued initiative - Deckbuilder and play area
 
-**Status:** Implemented and verified, 2026-12-15. On branch `feature/search-deckbuilder-play`; not merged. One check is left for the
+**Status:** Implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6). One check is left for the
 owner: importing an exported deck into the simulator, which needs a login. See the plan.

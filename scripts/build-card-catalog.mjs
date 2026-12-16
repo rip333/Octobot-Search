@@ -1,5 +1,6 @@
 /**
- * Rebuilds src/data/card-catalog.json. Run after a new product release:
+ * Rebuilds src/data/card-catalog.json src/data/card-text.json and
+ * src/data/marvelcdb-import.json. Run after a new product release:
  *
  *   node scripts/build-card-catalog.mjs
  *
@@ -10,6 +11,8 @@
 import { writeFile } from 'node:fs/promises';
 
 const OUTPUT = new URL('../src/data/card-catalog.json', import.meta.url);
+const TEXT_OUTPUT = new URL('../src/data/card-text.json', import.meta.url);
+const IMPORT_OUTPUT = new URL('../src/data/marvelcdb-import.json', import.meta.url);
 const MARVELCDB = 'https://marvelcdb.com/api/public/cards/?encounter=1';
 const CEREBRO = `https://cerebro-beta-bot.herokuapp.com/query?${new URLSearchParams({ input: '(o:"true")' })}`;
 
@@ -148,8 +151,18 @@ const separateSides = source
 
 const newest = source.filter(card => /^[0-8]/.test(card.code)).reduce((a, b) => (a.code > b.code ? a : b));
 
+/** Which code prefixes each product uses, so a card named with its pack can be told from its namesakes. */
+const prefixes = new Map();
+for (const card of source) {
+  prefixes.set(card.pack_name, new Set([...(prefixes.get(card.pack_name) ?? []), card.code.slice(0, 2)]));
+}
+const packs = Object.fromEntries([...prefixes]
+  .map(([name, codes]) => [name, [...codes].sort()])
+  .sort(([a], [b]) => (a < b ? -1 : 1)));
+
 // One card per line keeps release diffs reviewable.
 const json = `{"newestPack":${JSON.stringify(newest.pack_name)},
+"packs":${JSON.stringify(packs)},
 "copies":${JSON.stringify(copies)},
 "separateSides":${JSON.stringify(separateSides)},
 "cards":[
@@ -157,4 +170,28 @@ ${cards.map(card => JSON.stringify(card)).join(',\n')}
 ]}
 `;
 await writeFile(OUTPUT, json);
+
+/** Rules text for cards a deck can hold, kept apart because only the deckbuilder's search reads it. */
+const plainText = text => text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+const texts = cards
+  .filter(card => card.limit !== undefined && card.set === undefined && card.reprintOf === undefined && byCode.get(card.id.toLowerCase())?.text)
+  .map(card => `${JSON.stringify(card.id)}:${JSON.stringify(plainText(byCode.get(card.id.toLowerCase()).text))}`);
+await writeFile(TEXT_OUTPUT, `{\n${texts.join(',\n')}\n}\n`);
+
+/**
+ * What the deckbuilder needs to write text MarvelCDB's own import reads. That
+ * import takes the first non-hero card with the given name and pack, so a later
+ * card sharing both can never be reached.
+ */
+const packByPrefix = {};
+const unreachable = [];
+for (const { id, type } of cards) {
+  const card = byCode.get(id) ?? byCode.get(id.toLowerCase());
+  const prefix = id.slice(0, 2);
+  packByPrefix[prefix] ??= card.pack_name;
+  if (packByPrefix[prefix] !== card.pack_name) throw new Error(`${id} is not from ${packByPrefix[prefix]}`);
+  const first = source.find(other => other.type_code !== 'hero' && other.name === card.name && other.pack_name === card.pack_name);
+  if (type !== 'Hero' && first !== card) unreachable.push(id);
+}
+await writeFile(IMPORT_OUTPUT, `${JSON.stringify({ packByPrefix, unreachable }, null, 1)}\n`);
 console.log(`${cards.length} cards, ${Object.keys(copies).length} multi-copy entries, through ${newest.pack_name}.`);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  Action, EMPTY_TABLE, HistoryAction, MAX_HANDS, Owner, Table, applyAction, canRemoveHand, counterPosition, findPile,
-  historyReducer, parseTable, startHistory, topCard, visibleSide,
+  Action, EMPTY_TABLE, HistoryAction, MAX_HANDS, Owner, Table, applyAction, canRemoveHand, cardBack, counterKind, counterPosition,
+  findPile, historyReducer, openCounterSpot, parseTable, startHistory, topCard, visibleSide,
 } from './table';
 
 const side = (name: string, type = 'Event') => ({ name, type, image: null });
@@ -55,6 +55,25 @@ describe('stacks', () => {
     const table = { ...EMPTY_TABLE, faces };
     expect(visibleSide(table, card('hero', false))?.name).toBe('Alter');
     expect(visibleSide(table, card('a', false))).toBeNull();
+  });
+
+  it('takes the top card off a pile, and the last one leaves without being the deck', () => {
+    let table = run([deckOf('player', ['a', 'b'])]);
+    const take = () => { table = applyAction(table, { type: 'takeTop', stackId: findPile(table, 0, 'deck')!.id }); };
+    take();
+    expect(table.stacks.map(({ cards, role }) => [cards.map(card => card.code).join(''), role?.kind])).toEqual([['b', 'deck'], ['a', undefined]]);
+    take();
+    expect(table.stacks.map(({ cards, role }) => [cards.map(card => card.code).join(''), role?.kind])).toEqual([['a', undefined], ['b', undefined]]);
+    expect(applyAction(table, { type: 'takeTop', stackId: table.stacks[0].id })).toBe(table);
+  });
+
+  it('gives each card the back its type is printed with, whoever owns it', () => {
+    const back = (type: string, owner: Owner = 0) =>
+      cardBack({ ...EMPTY_TABLE, faces: { x: { front: side('X', type) } } }, { id: 'c1', code: 'x', faceUp: false, owner });
+    expect(['Ally', 'Event', 'Hero', 'Player Side Scheme'].map(type => back(type, 'encounter'))).toEqual(Array(4).fill('player'));
+    expect(['Minion', 'Treachery', 'Side Scheme', 'Obligation', 'Evidence - Means'].map(type => back(type))).toEqual(Array(5).fill('encounter'));
+    expect(['Villain', 'Leader', 'Main Scheme'].map(type => back(type))).toEqual(Array(3).fill('villain'));
+    expect([back('Homebrew'), back('Homebrew', 'encounter')]).toEqual(['player', 'encounter']);
   });
 
   it('turns through four quarter turns', () => {
@@ -143,6 +162,64 @@ describe('counters', () => {
     expect(table.counters[0].stackId).toBeUndefined();
   });
 
+  it('joins the card it is put down on, or a named one, and is loose elsewhere', () => {
+    let table = run([deckOf('player', ['a'], true)]);
+    const [stack] = table.stacks;
+    const add = (x: number, y: number, stackId?: string): Action => ({ type: 'addCounter', label: 'Damage', value: 1, x, y, stackId });
+    table = run([add(stack.x + 10, stack.y + 20), add(stack.x + 900, stack.y), add(stack.x, stack.y + 300, stack.id)], table);
+    expect(table.counters.map(({ stackId, x, y }) => ({ stackId, x, y }))).toEqual([
+      { stackId: stack.id, x: 10, y: 20 },
+      { stackId: undefined, x: stack.x + 900, y: stack.y },
+      { stackId: stack.id, x: 0, y: 300 },
+    ]);
+  });
+
+  it('reaches the ends of a card printed sideways, upright or turned', () => {
+    const scheme = { ...faces, a: { front: side('A', 'Main Scheme') } };
+    const start = applyAction(EMPTY_TABLE, {
+      type: 'import', x: 0, y: 0, payload: { faces: scheme, piles: [{ side: 'encounter', cards: [{ code: 'a', faceUp: true }] }] },
+    });
+    const [{ id, x, y }] = start.stacks;
+    const joins = (table: Table, dx: number, dy: number) =>
+      applyAction(table, { type: 'addCounter', label: 'Threat', value: 1, x: x + dx, y: y + dy }).counters[0].stackId === id;
+    expect([joins(start, 75, 0), joins(start, -75, 0), joins(start, 0, 80)]).toEqual([true, true, false]);
+    const turned = applyAction(start, { type: 'rotate', stackIds: [id], by: 90 });
+    expect([joins(turned, 75, 0), joins(turned, 0, 80)]).toEqual([false, true]);
+    // Its back is an ordinary upright one.
+    const hidden = applyAction(start, { type: 'flip', stackIds: [id] });
+    expect([joins(hidden, 75, 0), joins(hidden, 0, 80)]).toEqual([false, true]);
+  });
+
+  it('leaves a pile with the top card it sits on, but stays with a deck or discard pile', () => {
+    const start = run([deckOf('player', ['a'], true), deckOf('encounter', ['b'], true)].map(action =>
+      (action.type === 'import' ? { ...action, payload: { ...action.payload, piles: action.payload.piles.map(pile => ({ ...pile, deck: false })) } } : action)));
+    const [upgrade, ally] = start.stacks;
+    const piled = run([
+      { type: 'addCounter', label: 'Damage', value: 2, x: 0, y: 0, stackId: ally.id },
+      { type: 'drop', stackIds: [ally.id], dx: upgrade.x - ally.x, dy: upgrade.y - ally.y },
+    ], start);
+    const taken = applyAction(piled, { type: 'takeTop', stackId: upgrade.id });
+    expect(topCard(taken.stacks.at(-1)!).code).toBe('b');
+    expect(taken.counters[0].stackId).toBe(taken.stacks.at(-1)!.id);
+
+    const deck = run([deckOf('player', ['a', 'b'])]);
+    const marked = applyAction(deck, { type: 'addCounter', label: 'Damage', value: 1, x: 0, y: 0, stackId: deck.stacks[0].id });
+    expect(applyAction(marked, { type: 'takeTop', stackId: deck.stacks[0].id }).counters[0].stackId).toBe(deck.stacks[0].id);
+  });
+
+  it('finds a spot that covers no other counter', () => {
+    let table = EMPTY_TABLE;
+    for (let count = 0; count < 4; count += 1) {
+      table = applyAction(table, { type: 'addCounter', label: 'Threat', value: 1, ...openCounterSpot(table, 0, 0) });
+    }
+    expect(new Set(table.counters.map(({ y }) => y)).size).toBe(4);
+  });
+
+  it('has three numbered types, and reads any older label as one of them', () => {
+    const kinds = [['Damage', 1], ['threat', 0], ['All purpose', 1], ['Health', 10], ['Web', 2], ['Stunned', null]] as const;
+    expect(kinds.map(([label, value]) => counterKind({ label, value }))).toEqual(['damage', 'threat', 'general', 'general', 'general', 'marker']);
+  });
+
   it('stays between 0 and 999, and markers have no number', () => {
     let table = run([{ type: 'addCounter', label: 'Threat', value: 1, x: 0, y: 0 }, { type: 'addCounter', label: 'Tough', value: null, x: 0, y: 0 }]);
     const change = (index: number, by: number) => { table = applyAction(table, { type: 'changeCounter', counterId: table.counters[index].id, by }); };
@@ -216,6 +293,16 @@ describe('no action loses or duplicates a card', () => {
 
 describe('a saved table', () => {
   const saved = () => JSON.parse(JSON.stringify(run([deckOf('player', ['a', 'b'])])));
+
+  it('keeps counters saved before there were three types', () => {
+    const table = saved();
+    table.counters = [
+      { id: 'k90', label: 'Health', value: 10, x: 0, y: 0, stackId: table.stacks[0].id },
+      { id: 'k91', label: 'My own', value: 3, x: 5, y: 5 },
+      { id: 'k92', label: 'Tough', value: null, x: 0, y: -50 },
+    ];
+    expect(parseTable(table)?.counters).toEqual(table.counters);
+  });
 
   it('is refused when any part is malformed', () => {
     expect(parseTable(saved())).not.toBeNull();

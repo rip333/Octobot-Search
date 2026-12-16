@@ -1,22 +1,27 @@
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { readStored, writeStored } from '@/utils/browserStorage';
 import {
-  Action, CARD_HEIGHT, CARD_WIDTH, Destination, Stack, Table, counterPosition, findPile, historyReducer, parseTable,
-  startHistory, topCard, visibleSide,
+  Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Destination, STACK_DISTANCE, Stack, Table, cardBack, counterKind, counterPosition, findPile,
+  historyReducer, openCounterSpot, parseTable, startHistory, topCard, visibleSide,
 } from '@/play/table';
 import { isLandscapeType } from '@/utils/cardImage';
 import { NEWEST_PACK } from '@/utils/cardCatalog';
-import ActionMenu, { COUNTERS, MARKERS, MenuTarget, ownerLabel } from './ActionMenu';
+import ActionMenu, { MARKERS, MenuTarget, ownerLabel } from './ActionMenu';
 import AddCards from './AddCards';
 import CardView from './CardView';
+import CounterToken from './CounterToken';
 import HandTray from './HandTray';
 import PileDialog from './PileDialog';
+import { useFullScreen } from './useFullScreen';
 import styles from './PlayArea.module.css';
 
 const TABLE_KEY = 'octobot-play-table';
 const SAVE_DELAY_MS = 400;
-const DRAG_THRESHOLD = 5;
+/** How far a press may stray before it is a drag. A finger never holds quite still. */
+const DRAG_THRESHOLD = { mouse: 5, touch: 10 };
 const LONG_PRESS_MS = 500;
+/** Holding a pile this long picks up all of it; dragging sooner takes its top card. */
+const LIFT_MS = 1000;
 const ZOOM = { min: 0.2, max: 2 };
 const NUDGE = 20;
 
@@ -25,9 +30,11 @@ interface View { x: number; y: number; zoom: number }
 interface Point { x: number; y: number }
 
 type Drag = { start: Point; now: Point } & (
-  | { kind: 'stacks'; ids: string[]; joined: boolean }
+  /** `taken` means the drag began by taking a card off a pile, as one undo step with the drop. */
+  | { kind: 'stacks'; ids: string[]; taken: boolean; flipped?: boolean }
   | { kind: 'counter'; id: string }
-  | { kind: 'hand'; cardId: string }
+  | { kind: 'newCounter'; label: string }
+  | { kind: 'hand'; cardId: string; faceUp: boolean }
   | { kind: 'pan'; from: View }
   | { kind: 'box' }
 );
@@ -39,6 +46,7 @@ const loadTable = (): { table: Table | null; unreadable: boolean } => {
 };
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const startingValue = (label: string) => ((MARKERS as readonly string[]).includes(label) ? null : 1);
 const topFirst = (stack: Stack) => [...stack.cards].reverse().map(card => card.id);
 const clampZoom = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
 const isTyping = (target: EventTarget | null) =>
@@ -46,7 +54,7 @@ const isTyping = (target: EventTarget | null) =>
 
 const describeStack = (table: Table, stack: Stack): string => {
   const side = visibleSide(table, topCard(stack));
-  const name = side ? side.name : 'Face-down card';
+  const name = side ? side.name : `Face-down ${cardBack(table, topCard(stack))} card`;
   const size = `${stack.cards.length} ${stack.cards.length === 1 ? 'card' : 'cards'}`;
   // Starts with the words on the pile's badge, so speaking what is visible finds it.
   if (stack.role) return `${ownerLabel(stack.role.owner)} ${stack.role.kind} ${size}, ${name}`;
@@ -68,12 +76,20 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   const [canSave, setCanSave] = useState(true);
   const [fitRequest, setFitRequest] = useState(0);
 
+  const root = useRef<HTMLDivElement>(null);
+  const fullScreen = useFullScreen(root);
   const surface = useRef<HTMLDivElement>(null);
   /** What the pointer is over, for keyboard shortcuts. Never rendered. */
   const hovered = useRef<{ stackId?: string; cardId?: string }>({});
   /** The press in progress, before it has moved far enough to be a drag. */
-  const press = useRef<{ start: Point; begin: () => Drag; timer?: number } | null>(null);
+  const press = useRef<{ start: Point; begin: () => Drag; timer?: number; pile?: { id: string; since: number; lifted: boolean } } | null>(null);
+  /** The pile held long enough to move whole, shown before it moves. */
+  const [lifted, setLifted] = useState<string | null>(null);
   const suppressClick = useRef(false);
+  /** Set when a held finger has done its work, as the browser may report the same hold as a right-click. */
+  const heldPress = useRef(false);
+  /** Whether the view is still the automatic one, so a resized table can fit its cards again. */
+  const fitted = useRef(true);
 
   const act = useCallback((action: Action, sameStep = false) => dispatch({ type: 'do', action, sameStep }), []);
   const present = new Set(table.stacks.map(({ id }) => id));
@@ -109,6 +125,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   const zoomAt = useCallback((factor: number, at?: Point) => {
     const bounds = surface.current?.getBoundingClientRect();
     if (!bounds) return;
+    fitted.current = false;
     const point = at ? { x: at.x - bounds.left, y: at.y - bounds.top } : { x: bounds.width / 2, y: bounds.height / 2 };
     setView(current => {
       const zoom = clampZoom(current.zoom * factor);
@@ -117,11 +134,11 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     });
   }, []);
 
-  // Fits on arrival, after each import, and when asked.
-  useLayoutEffect(() => {
+  const fitView = useCallback(() => {
     const element = surface.current;
     if (!element) return;
     const { clientWidth, clientHeight } = element;
+    fitted.current = true;
     const { stacks } = latest.current;
     if (stacks.length === 0) {
       setView({ x: clientWidth / 2, y: clientHeight / 2, zoom: 0.8 });
@@ -134,7 +151,29 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     const bottom = Math.max(...stacks.map(({ y }) => y)) + margin;
     const zoom = Math.min(1.1, clampZoom(Math.min(clientWidth / (right - left), clientHeight / (bottom - top))));
     setView({ zoom, x: clientWidth / 2 - ((left + right) / 2) * zoom, y: clientHeight / 2 - ((top + bottom) / 2) * zoom });
-  }, [fitRequest]);
+  }, []);
+
+  // Fits on arrival, after each import, and when asked.
+  useLayoutEffect(fitView, [fitRequest, fitView]);
+
+  // The table changes size with the window and full screen. Fit again, or keep the player's own view centered.
+  useEffect(() => {
+    const element = surface.current;
+    if (!element) return;
+    let { clientWidth: width, clientHeight: height } = element;
+    const observer = new ResizeObserver(() => {
+      const { clientWidth, clientHeight } = element;
+      if (clientWidth === width && clientHeight === height) return;
+      const dx = (clientWidth - width) / 2;
+      const dy = (clientHeight - height) / 2;
+      width = clientWidth;
+      height = clientHeight;
+      if (fitted.current) fitView();
+      else setView(current => ({ ...current, x: current.x + dx, y: current.y + dy }));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fitView]);
 
   // React attaches wheel listeners passively, which cannot stop the page scrolling.
   useEffect(() => {
@@ -159,9 +198,11 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   const cancelPress = () => {
     window.clearTimeout(press.current?.timer);
     press.current = null;
+    setLifted(null);
   };
 
   const onPointerDown = (event: React.PointerEvent) => {
+    heldPress.current = false;
     if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return;
     const { target } = event;
     const handCard = target.closest<HTMLElement>('[data-hand-card]')?.dataset.handCard;
@@ -169,7 +210,12 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     suppressClick.current = false;
 
     if (handCard) {
-      press.current = { start, begin: () => ({ kind: 'hand', cardId: handCard, start, now: start }) };
+      press.current = { start, begin: () => ({ kind: 'hand', cardId: handCard, faceUp: true, start, now: start }) };
+      return;
+    }
+    const newCounter = target.closest<HTMLElement>('[data-new-counter]')?.dataset.newCounter;
+    if (newCounter) {
+      press.current = { start, begin: () => ({ kind: 'newCounter', label: newCounter, start, now: start }) };
       return;
     }
     if (!surface.current?.contains(target) || target.closest('[data-control]')) return;
@@ -177,26 +223,53 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     const counterId = target.closest<HTMLElement>('[data-counter]')?.dataset.counter;
     const stackId = target.closest<HTMLElement>('[data-stack]')?.dataset.stack;
     if (counterId) {
-      press.current = { start, begin: () => ({ kind: 'counter', id: counterId, start, now: start }) };
-    } else if (stackId) {
-      const takeTop = event.shiftKey && (table.stacks.find(({ id }) => id === stackId)?.cards.length ?? 0) > 1;
       press.current = {
         start,
-        begin: () => {
-          if (takeTop) {
+        begin: () => ({ kind: 'counter', id: counterId, start, now: start }),
+        timer: event.pointerType === 'touch' ? window.setTimeout(() => {
+          press.current = null;
+          suppressClick.current = true;
+          heldPress.current = true;
+          act({ type: 'changeCounter', counterId, by: -1 });
+        }, LONG_PRESS_MS) : undefined,
+      };
+    } else if (stackId) {
+      const stack = table.stacks.find(({ id }) => id === stackId);
+      const ids = selection.includes(stackId) ? selection : [stackId];
+      const moveWhole = (): Drag => {
+        setSelected(ids);
+        return { kind: 'stacks', ids, taken: false, start, now: start };
+      };
+      // Several selected stacks move together, so only a pile on its own gives up its top card.
+      if (stack && (stack.cards.length > 1 || stack.role) && ids.length === 1) {
+        const pile = { id: stackId, since: event.timeStamp, lifted: false };
+        press.current = {
+          start,
+          pile,
+          begin: () => {
+            if (pile.lifted) return moveWhole();
             // The reducer names the new stack from this counter.
             const id = `s${table.nextId}`;
             act({ type: 'takeTop', stackId });
             setSelected([id]);
-            return { kind: 'stacks', ids: [id], joined: true, start, now: start };
-          }
-          const ids = selection.includes(stackId) ? selection : [stackId];
-          setSelected(ids);
-          return { kind: 'stacks', ids, joined: false, start, now: start };
-        },
+            // The press focused the pile, and keys act on what has focus: from here they are for the card.
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            return { kind: 'stacks', ids: [id], taken: true, start, now: start };
+          },
+          timer: window.setTimeout(() => {
+            pile.lifted = true;
+            setLifted(stackId);
+          }, LIFT_MS),
+        };
+        return;
+      }
+      press.current = {
+        start,
+        begin: moveWhole,
         timer: event.pointerType === 'touch' ? window.setTimeout(() => {
           press.current = null;
           suppressClick.current = true;
+          heldPress.current = true;
           openStackMenu(stackId, start);
         }, LONG_PRESS_MS) : undefined,
       };
@@ -206,19 +279,25 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     }
   };
 
+  // Only the first finger drags: `onPointerDown` ignores the others, so moving or lifting one must do nothing too.
   const onPointerMove = (event: React.PointerEvent) => {
+    if (!event.isPrimary) return;
     const now = { x: event.clientX, y: event.clientY };
     if (press.current) {
       const { start, begin } = press.current;
-      if (Math.hypot(now.x - start.x, now.y - start.y) < DRAG_THRESHOLD) return;
+      if (Math.hypot(now.x - start.x, now.y - start.y) < DRAG_THRESHOLD[event.pointerType === 'touch' ? 'touch' : 'mouse']) return;
       cancelPress();
       // Capture only once dragging, so plain clicks still reach buttons.
       event.currentTarget.setPointerCapture(event.pointerId);
       suppressClick.current = true;
-      setDrag({ ...begin(), now });
+      const next = begin();
+      if (next.kind === 'pan') fitted.current = false;
+      setDrag({ ...next, now });
       return;
     }
     if (drag) {
+      // A drag that F began has no capture yet.
+      event.currentTarget.setPointerCapture(event.pointerId);
       setDrag({ ...drag, now });
       if (drag.kind === 'pan') setView({ ...drag.from, x: drag.from.x + now.x - drag.start.x, y: drag.from.y + now.y - drag.start.y });
       return;
@@ -242,10 +321,26 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     return { kind: 'hand', hand: table.activeHand, ...(index >= 0 ? { index } : {}) };
   };
 
+  const isOverTable = (point: Point): boolean => {
+    const bounds = surface.current?.getBoundingClientRect();
+    return bounds !== undefined && point.x >= bounds.left && point.x <= bounds.right && point.y >= bounds.top && point.y <= bounds.bottom;
+  };
+
   const onPointerUp = (event: React.PointerEvent) => {
+    if (!event.isPrimary) return;
+    const { pile, start } = press.current ?? {};
     cancelPress();
+    // A held pile might still be dragged, so its menu waits for the finger to lift.
+    if (pile && start && event.pointerType === 'touch' && event.timeStamp - pile.since >= LONG_PRESS_MS) {
+      suppressClick.current = true;
+      heldPress.current = true;
+      openStackMenu(pile.id, start);
+      return;
+    }
     if (!drag) return;
     setDrag(null);
+    // What was just let go is under the pointer, though no move has said so yet.
+    if (drag.kind === 'stacks') hovered.current = { stackId: drag.ids[0] };
     const now = { x: event.clientX, y: event.clientY };
     const dx = (now.x - drag.start.x) / view.zoom;
     const dy = (now.y - drag.start.y) / view.zoom;
@@ -263,17 +358,30 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
       case 'counter': {
         const counter = table.counters.find(({ id }) => id === drag.id);
         if (!counter) return;
+        if (!isOverTable(now)) {
+          // Back to the panel it came from; let go anywhere else, it stays where it was.
+          if (document.elementFromPoint(now.x, now.y)?.closest('[data-panel]')) act({ type: 'removeCounter', counterId: drag.id });
+          return;
+        }
         const from = counterPosition(table, counter);
         act({ type: 'moveCounter', counterId: drag.id, x: from.x + dx, y: from.y + dy });
         return;
       }
+      case 'newCounter':
+        if (isOverTable(now)) act({ type: 'addCounter', label: drag.label, value: startingValue(drag.label), ...toTable(now) });
+        return;
       case 'stacks': {
+        // Taking, flipping and dropping in one drag is one undo.
+        const sameStep = drag.taken || drag.flipped;
         const hand = handAt(now);
         if (hand) {
           const cardIds = table.stacks.filter(({ id }) => drag.ids.includes(id)).flatMap(topFirst);
-          act({ type: 'moveCards', cardIds, to: hand }, drag.joined);
-        } else {
-          act({ type: 'drop', stackIds: drag.ids, dx, dy }, drag.joined);
+          act({ type: 'moveCards', cardIds, to: hand }, sameStep);
+        } else if (drag.taken && (!isOverTable(now) || (!drag.flipped && Math.hypot(dx, dy) < STACK_DISTANCE))) {
+          // Put back on its own pile, or let go off the table: as if it was never taken.
+          dispatch({ type: 'undo' });
+        } else if (isOverTable(now)) {
+          act({ type: 'drop', stackIds: drag.ids, dx, dy }, sameStep);
         }
         return;
       }
@@ -283,12 +391,21 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           act({ type: 'moveCards', cardIds: [drag.cardId], to: hand });
           return;
         }
+        if (!isOverTable(now)) return;
         // Landing it, then dropping it in place, joins a stack if it lands on one.
         const id = `s${table.nextId}`;
-        act({ type: 'moveCards', cardIds: [drag.cardId], to: { kind: 'table', ...toTable(now), faceUp: true } });
+        act({ type: 'moveCards', cardIds: [drag.cardId], to: { kind: 'table', ...toTable(now), faceUp: drag.faceUp } });
         act({ type: 'drop', stackIds: [id], dx: 0, dy: 0 }, true);
       }
     }
+  };
+
+  /** The system took the finger away, so whatever the drag had already changed goes back. */
+  const onPointerCancel = (event: React.PointerEvent) => {
+    if (!event.isPrimary) return;
+    cancelPress();
+    if (drag?.kind === 'stacks' && (drag.taken || drag.flipped)) dispatch({ type: 'undo' });
+    setDrag(null);
   };
 
   const onClickCapture = (event: React.MouseEvent) => {
@@ -310,10 +427,21 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   const onContextMenu = (event: React.MouseEvent) => {
     if (!(event.target instanceof Element)) return;
+    const counterId = event.target.closest<HTMLElement>('[data-counter]')?.dataset.counter;
+    if (counterId) {
+      event.preventDefault();
+      // A press still pending here is a finger, whose release must not raise the number again.
+      if (press.current) suppressClick.current = true;
+      cancelPress();
+      act({ type: 'changeCounter', counterId, by: -1 });
+      return;
+    }
     const stackId = event.target.closest<HTMLElement>('[data-stack]')?.dataset.stack;
     const cardId = event.target.closest<HTMLElement>('[data-hand-card]')?.dataset.handCard;
     if (!stackId && !cardId) return;
     event.preventDefault();
+    // A finger still on a pile may be about to drag it.
+    if (press.current?.pile) return;
     cancelPress();
     // A keyboard-opened menu reports no useful pointer position.
     const bounds = event.target.getBoundingClientRect();
@@ -329,8 +457,39 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     if (stack) act({ type: 'moveCards', cardIds: topFirst(stack).slice(0, count), to: { kind: 'hand', hand: table.activeHand } });
   };
 
+  const onCounterKey = (event: React.KeyboardEvent, counterId: string) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const by = ['ArrowUp', 'ArrowRight', '+', '=', 'Enter', ' '].includes(event.key) ? 1
+      : ['ArrowDown', 'ArrowLeft', '-'].includes(event.key) ? -1 : 0;
+    if (by !== 0) act({ type: 'changeCounter', counterId, by });
+    else if (event.key === 'Delete' || event.key === 'Backspace') act({ type: 'removeCounter', counterId });
+    else return;
+    event.preventDefault();
+    // Otherwise the same key would also move the selected cards.
+    event.stopPropagation();
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
-    if (isTyping(event.target) || drag) return;
+    if (event.key === 'Escape') fullScreen.onEscape();
+    const isFlip = event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey;
+    // A pile that is grabbed but not yet moved: F starts the drag, so it flips the card and not the pile.
+    const grabbed = isFlip && press.current?.pile ? press.current : null;
+    if (drag || grabbed) {
+      if (!isFlip) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (grabbed) {
+        cancelPress();
+        suppressClick.current = true;
+      }
+      const moving = grabbed ? grabbed.begin() : drag;
+      if (moving?.kind === 'stacks') {
+        act({ type: 'flip', stackIds: moving.ids }, moving.taken || moving.flipped);
+        setDrag({ ...moving, flipped: true });
+      } else if (moving?.kind === 'hand') setDrag({ ...moving, faceUp: !moving.faceUp });
+      return;
+    }
+    if (isTyping(event.target)) return;
     const focused = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-stack]')?.dataset.stack : undefined;
     const over = hovered.current.stackId && present.has(hovered.current.stackId) ? hovered.current.stackId : undefined;
     const pointed = focused ?? over;
@@ -412,24 +571,35 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     width: Math.abs(drag.now.x - drag.start.x), height: Math.abs(drag.now.y - drag.start.y),
   } : null;
 
-  const addLooseCounter = (label: string) => {
-    const isMarker = (MARKERS as readonly string[]).includes(label);
+  /** Without dragging: onto the one selected card, or else the middle of the view. */
+  const addCounter = (label: string) => {
+    const card = selection.length === 1 ? table.stacks.find(({ id }) => id === selection[0]) : undefined;
     const element = surface.current;
     const center = { x: ((element?.clientWidth ?? 0) / 2 - view.x) / view.zoom, y: ((element?.clientHeight ?? 0) / 2 - view.y) / view.zoom };
-    act({ type: 'addCounter', label, value: isMarker ? null : label === 'Health' ? 10 : 0, ...center });
+    const spot = openCounterSpot(table, card?.x ?? center.x, card?.y ?? center.y);
+    act({ type: 'addCounter', label, value: startingValue(label), stackId: card?.id, ...spot });
   };
 
   return (
     <div
+      ref={root}
       className={styles.play}
+      data-fills-window={fullScreen.mode === 'window' || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => { cancelPress(); setDrag(null); }}
+      onPointerCancel={onPointerCancel}
       onClickCapture={onClickCapture}
+      onContextMenuCapture={event => {
+        if (!heldPress.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onContextMenu={onContextMenu}
     >
-      <div className={styles.top}>
+      <div className={styles.panel} data-panel="">
+        {saved.unreadable && <p role="status" className={styles.problem}>Your saved table could not be read, so this one starts empty.</p>}
+        {!canSave && <p role="status" className={styles.problem}>This browser is not saving the table. It will be lost when you leave.</p>}
         <AddCards
           initialLink={initialLink}
           onImport={payload => { act({ type: 'import', payload, x: 0, y: 0 }); setFitRequest(count => count + 1); }}
@@ -440,10 +610,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           <button type="button" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.25)}>−</button>
           <button type="button" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>+</button>
           <button type="button" onClick={() => setFitRequest(count => count + 1)}>Show all</button>
-          <select aria-label="Add a counter" value="" onChange={event => addLooseCounter(event.target.value)}>
-            <option value="" disabled>Counter…</option>
-            {[...COUNTERS, ...MARKERS].map(name => <option key={name}>{name}</option>)}
-          </select>
+          <button type="button" onClick={fullScreen.toggle}>{fullScreen.mode ? 'Exit full screen' : 'Full screen'}</button>
           <button
             type="button"
             disabled={selection.length === 0}
@@ -454,20 +621,44 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           >Actions{selection.length > 1 && ` (${selection.length})`}</button>
           <button type="button" disabled={table.stacks.length === 0 && everyCard.length === 0} onClick={() => act({ type: 'clear' })}>Clear table</button>
         </div>
+        <section className={styles.palette} aria-label="Counters" title="Drag onto the table, or click to add to the selected card">
+          {COUNTER_TYPES.map(name => (
+            <button key={name} type="button" data-new-counter={name} aria-label={`Add ${name} counter`} onClick={() => addCounter(name)}>
+              <CounterToken kind={counterKind({ label: name, value: 1 })} />
+              {name}
+            </button>
+          ))}
+          {MARKERS.map(name => (
+            <button key={name} type="button" data-new-counter={name} data-marker="" aria-label={`Add ${name} marker`} onClick={() => addCounter(name)}>{name}</button>
+          ))}
+        </section>
+        <HandTray
+          table={table}
+          draggedCardId={drag?.kind === 'hand' ? drag.cardId : null}
+          onAction={act}
+          onSwitch={hand => dispatch({ type: 'switchHand', hand })}
+          onOpenCard={(cardId, element) => {
+            const { left, top } = element.getBoundingClientRect();
+            setMenu({ kind: 'hand', cardId, x: left, y: top });
+          }}
+          onDraw={() => drawFrom(undefined, 1)}
+          seed={randomSeed}
+        />
         <details className={styles.help}>
           <summary>Controls</summary>
           <ul>
-            <li>Drag a card or pile to move it. Drop it on the middle of another to stack them.</li>
-            <li>Shift and drag a pile to take its top card. Shift and drag the table to select several.</li>
-            <li>Right-click, long-press, or press Enter for every action.</li>
-            <li>F flips. Q and E turn. R shuffles. 1 to 9 draws. Arrows move. Hold Alt to enlarge.</li>
+            <li>Drag a card to move it. Drop it on the middle of another to stack them.</li>
+            <li>Drag a pile to take its top card. Hold it for a second, then drag, to move the whole pile.</li>
+            <li>Shift and drag the table to select several.</li>
+            <li>Drag a counter onto a card or the table. A click adds it to the selected card.</li>
+            <li>Click a counter to raise it. Right-click or long-press to lower it. Drag it back here to remove it.</li>
+            <li>Right-click or long-press a card, or press Enter, for every action.</li>
+            <li>F flips, even while dragging. Q and E turn. R shuffles. 1 to 9 draws. Arrows move. Hold Alt to enlarge.</li>
             <li>Shift+1 to Shift+5 switches hands. Ctrl+Z undoes.</li>
           </ul>
           <p>Decklists know cards through {NEWEST_PACK}.</p>
         </details>
       </div>
-      {saved.unreadable && <p role="status" className={styles.problem}>Your saved table could not be read, so this one starts empty.</p>}
-      {!canSave && <p role="status" className={styles.problem}>This browser is not saving the table. It will be lost when you leave.</p>}
 
       <div
         ref={surface}
@@ -479,7 +670,10 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         onClick={onSurfaceClick}
       >
         {table.stacks.length === 0 && (
-          <p className={styles.emptyTable}>The table is empty. Paste a page link or a decklist above to add cards.</p>
+          <div className={styles.emptyTable}>
+            <p>The table is empty. Paste a page link or a decklist to start.</p>
+            <button type="button" data-control="" onClick={() => root.current?.querySelector('textarea')?.focus()}>Add cards</button>
+          </div>
         )}
         <div className={styles.world} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
           {inDomOrder.map(stack => {
@@ -502,15 +696,16 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
                 data-stack={stack.id}
                 data-pile={stack.cards.length > 1 || undefined}
                 data-dragged={dragged || undefined}
+                data-lifted={lifted === stack.id || undefined}
                 style={{
                   width, height, transform: `translate(${x}px, ${y}px) rotate(${stack.rotation}deg)`,
                   zIndex: dragged ? layers.size + 1 : layers.get(stack.id),
                 }}
               >
-                <CardView side={side} />
+                <CardView side={side} back={cardBack(table, topCard(stack))} />
                 {(stack.cards.length > 1 || stack.role) && (
                   <span className={styles.count} style={{ transform: `rotate(${-stack.rotation}deg)` }}>
-                    {stack.role && `${ownerLabel(stack.role.owner)} ${stack.role.kind} `}{stack.cards.length}
+                    {stack.cards.length}
                   </span>
                 )}
               </div>
@@ -519,48 +714,52 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           {table.counters.map(counter => {
             const position = counterPosition(table, counter);
             const moves = offset && ((drag?.kind === 'counter' && drag.id === counter.id) || isDragged(counter.stackId));
-            return (
+            const shared = {
+              className: styles.counter,
+              'data-counter': counter.id,
+              'data-kind': counterKind(counter),
+              'data-dragged': moves || undefined,
+              style: { zIndex: layers.size + 2, transform: `translate(${position.x + (moves ? offset.x : 0)}px, ${position.y + (moves ? offset.y : 0)}px) translate(-50%, -50%)` },
+            };
+            return counter.value === null ? (
+              <div key={counter.id} role="group" aria-label={counter.label} {...shared}>
+                <span>{counter.label}</span>
+                <button type="button" data-control="" aria-label={`Remove ${counter.label}`} onClick={() => act({ type: 'removeCounter', counterId: counter.id })}>×</button>
+              </div>
+            ) : (
               <div
                 key={counter.id}
-                className={styles.counter}
-                role="group"
-                aria-label={counter.value === null ? counter.label : `${counter.label}: ${counter.value}`}
-                data-counter={counter.id}
-                data-kind={counter.label.toLowerCase()}
-                data-dragged={moves || undefined}
-                style={{ zIndex: layers.size + 2, transform: `translate(${position.x + (moves ? offset.x : 0)}px, ${position.y + (moves ? offset.y : 0)}px) translate(-50%, -50%)` }}
+                role="spinbutton"
+                tabIndex={0}
+                aria-label={counter.label}
+                aria-valuenow={counter.value}
+                aria-valuemin={0}
+                aria-valuemax={999}
+                title="Click to raise, right-click to lower, drag to move"
+                onClick={() => act({ type: 'changeCounter', counterId: counter.id, by: 1 })}
+                onKeyDown={event => onCounterKey(event, counter.id)}
+                {...shared}
               >
-                {counter.value !== null && (
-                  <button type="button" data-control="" aria-label={`Lower ${counter.label}`} onClick={() => act({ type: 'changeCounter', counterId: counter.id, by: -1 })}>−</button>
-                )}
-                <span>{counter.label}{counter.value !== null && <strong> {counter.value}</strong>}</span>
-                {counter.value !== null && (
-                  <button type="button" data-control="" aria-label={`Raise ${counter.label}`} onClick={() => act({ type: 'changeCounter', counterId: counter.id, by: 1 })}>+</button>
-                )}
-                <button type="button" data-control="" aria-label={`Remove ${counter.label}`} onClick={() => act({ type: 'removeCounter', counterId: counter.id })}>×</button>
+                <CounterToken kind={counterKind(counter)} value={counter.value} />
+                {!(COUNTER_TYPES as readonly string[]).includes(counter.label) && <span className={styles.counterName}>{counter.label}</span>}
               </div>
             );
           })}
         </div>
       </div>
 
-      <HandTray
-        table={table}
-        draggedCardId={drag?.kind === 'hand' ? drag.cardId : null}
-        onAction={act}
-        onSwitch={hand => dispatch({ type: 'switchHand', hand })}
-        onOpenCard={(cardId, element) => {
-          const { left, top } = element.getBoundingClientRect();
-          setMenu({ kind: 'hand', cardId, x: left, y: top });
-        }}
-        onDraw={() => drawFrom(undefined, 1)}
-        seed={randomSeed}
-      />
-
       {bounds && <div className={styles.box} style={bounds} />}
       {drag && draggedHandCard && (
         <div className={styles.ghost} style={{ left: drag.now.x, top: drag.now.y, width: CARD_WIDTH * view.zoom }}>
-          <CardView side={table.faces[draggedHandCard.code].front} />
+          <CardView
+            side={visibleSide(table, { ...draggedHandCard, faceUp: drag.kind !== 'hand' || drag.faceUp })}
+            back={cardBack(table, draggedHandCard)}
+          />
+        </div>
+      )}
+      {drag?.kind === 'newCounter' && (
+        <div className={styles.counterGhost} style={{ left: drag.now.x, top: drag.now.y, transform: `translate(-50%, -50%) scale(${view.zoom})` }}>
+          {startingValue(drag.label) === null ? drag.label : <CounterToken kind={counterKind({ label: drag.label, value: 1 })} value={1} />}
         </div>
       )}
       {menu && (

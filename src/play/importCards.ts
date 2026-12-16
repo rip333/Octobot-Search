@@ -1,7 +1,8 @@
+import type { MarvelCdbDeck, MarvelCdbDeckKind } from '@/api/marvelcdb';
 import { BrowseFilter, isCerebroCardId, parseBrowseRoute } from '@/api/routeParams';
 import { Deck, deckEntries } from '@/deck/deck';
 import { Card } from '@/models/Card';
-import { CatalogCard, copiesOfPrinting, heroById, isPermanent, sidesAreOneCard } from '@/utils/cardCatalog';
+import { CatalogCard, HEROES, catalogCard, copiesOfPrinting, heroById, isPermanent, sidesAreOneCard } from '@/utils/cardCatalog';
 import { cardImageSource, officialImageSource } from '@/utils/cardImage';
 import { CardSortKey, deriveCardFacets, filterAndSortCards } from '@/utils/cardFilters';
 import { RouteQuery, filtersFromQuery } from '@/utils/filterQuery';
@@ -10,14 +11,15 @@ import { CardFace, CardSide, ImportPayload, ImportPile } from './table';
 /** Above this, the play area asks before adding. The largest official pack has 209 cards. */
 export const CONFIRM_ABOVE = 250;
 
-/* ---------- Recognizing an Octobot link ---------- */
+/* ---------- Recognizing a link ---------- */
 
 export type ImportLink =
   | { kind: 'card'; id: string }
   | { kind: 'collection'; filter: BrowseFilter; type: string; query: RouteQuery }
   | { kind: 'search'; text: string; query: RouteQuery }
   /** The deck the deckbuilder is holding. */
-  | { kind: 'deck' };
+  | { kind: 'deck' }
+  | { kind: 'marvelcdb'; list: MarvelCdbDeckKind; id: string };
 
 const queryOf = (parameters: URLSearchParams): RouteQuery =>
   Object.fromEntries(Array.from(new Set(parameters.keys())).map(key => {
@@ -27,7 +29,8 @@ const queryOf = (parameters: URLSearchParams): RouteQuery =>
 
 /**
  * Reads a pasted page address. Only the path and query are used, matched against
- * Octobot's own routes, so a link can never make the app contact another site.
+ * Octobot's own routes, so a link can never make the app contact a site it names.
+ * A MarvelCDB deck address gives only its number, for a fixed API address.
  * Returns `null` for text that is not a link, and `'unknown'` for other pages.
  */
 export const parseImportLink = (text: string): ImportLink | 'unknown' | null => {
@@ -39,6 +42,12 @@ export const parseImportLink = (text: string): ImportLink | 'unknown' | null => 
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
     const query = queryOf(url.searchParams);
     const [page] = parts;
+
+    if (/^(www\.)?marvelcdb\.com$/.test(url.hostname)) {
+      const [list, view, id] = parts;
+      return (list === 'deck' || list === 'decklist') && view === 'view' && /^\d{1,10}$/.test(id ?? '')
+        ? { kind: 'marvelcdb', list, id } : 'unknown';
+    }
 
     if (page === 'deckbuilder' && parts.length === 1) return { kind: 'deck' };
     if (page === 'card' && parts.length === 2 && isCerebroCardId(parts[1])) return { kind: 'card', id: parts[1].toUpperCase() };
@@ -185,22 +194,51 @@ const fromCatalog = (card: CatalogCard, copies: number): PlayCard => {
 export const cardsFromDecklist = (entries: Array<{ card: CatalogCard; copies: number }>): PlayCard[] =>
   entries.map(({ card, copies }) => fromCatalog(card, copies));
 
-/** A deckbuilder deck with everything its hero brings. */
-export const pilesFromDeck = (deck: Deck): ImportPayload => {
-  const hero = deck.heroId ? heroById(deck.heroId) : null;
-  const own = (cards: CatalogCard[]) => cards.map(card => fromCatalog(card, card.copies));
-  const main = buildPiles([
-    ...own([...(hero?.setAside ?? []), ...(hero?.kit ?? [])]),
-    ...cardsFromDecklist(deckEntries(deck)),
-  ]);
+type Entry = { card: CatalogCard; copies: number };
+
+/** A list that already holds the hero's own cards, with everything else that hero brings to a game. */
+export const pilesForHero = (heroId: string | null, entries: Entry[]): ImportPayload => {
+  const hero = heroId ? heroById(heroId) : null;
+  const listed = new Set(entries.map(({ card }) => card.id));
+  const own = (cards: CatalogCard[] = []) => cardsFromDecklist(
+    cards.filter(({ id }) => !listed.has(id)).map(card => ({ card, copies: card.copies })));
+  const main = buildPiles([...own(hero?.setAside), ...cardsFromDecklist(entries)]);
   // These wait beside the table; none of them is a draw deck yet.
   const others = [hero?.extraDeck, hero?.obligations, hero?.nemesis]
-    .filter((cards): cards is CatalogCard[] => Boolean(cards?.length))
-    .map(cards => buildPiles(own(cards)))
+    .map(own)
+    .filter(cards => cards.length > 0)
+    .map(buildPiles)
     .map(payload => ({ ...payload, piles: payload.piles.map(({ side, cards }) => ({ side, cards })) }));
 
   return {
     faces: Object.assign({}, main.faces, ...others.map(group => group.faces)),
     piles: [...main.piles, ...others.flatMap(group => group.piles)],
+  };
+};
+
+/** A deckbuilder deck with everything its hero brings. */
+export const pilesFromDeck = (deck: Deck): ImportPayload => {
+  const kit = (deck.heroId && heroById(deck.heroId)?.kit) || [];
+  return pilesForHero(deck.heroId, [...kit.map(card => ({ card, copies: card.copies })), ...deckEntries(deck)]);
+};
+
+/** The same card on two lines, or under two printings, is one entry with both counts. */
+export const mergeEntries = (entries: Entry[]): Entry[] => {
+  const merged = new Map<string, Entry>();
+  for (const { card, copies } of entries) {
+    merged.set(card.id, { card, copies: copies + (merged.get(card.id)?.copies ?? 0) });
+  }
+  return [...merged.values()];
+};
+
+/** A MarvelCDB deck, and how many of its cards the catalog does not know. */
+export const pilesFromMarvelCdb = ({ heroCode, slots }: MarvelCdbDeck): { payload: ImportPayload; unknown: number } => {
+  const set = catalogCard(heroCode)?.set;
+  const hero = HEROES.find(({ id }) => id === set);
+  const found = Object.entries(slots).filter(([, copies]) => copies > 0).map(([code, copies]) => ({ card: catalogCard(code), copies }));
+  const known = found.filter((entry): entry is Entry => entry.card !== null);
+  return {
+    payload: pilesForHero(hero?.id ?? null, mergeEntries(known)),
+    unknown: found.length - known.length + (hero ? 0 : 1),
   };
 };
