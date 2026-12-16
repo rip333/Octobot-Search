@@ -1,0 +1,28 @@
+/* The play page is one screen: a slim bar, then the table. */
+.page { position: relative; display: flex; flex-direction: column; height: 100dvh; }
+.page main { flex: 1; min-height: 0; }
+
+.bar { flex: none; display: flex; align-items: center; gap: 20px; height: 40px; padding: 0 12px; }
+.bar header,
+.bar nav { align-self: center; }
+.bar header a { width: 126px; }
+.bar header a img { width: 150px; height: 36px; margin-left: -12px; }
+.bar nav { flex-wrap: nowrap; gap: 16px; white-space: nowrap; }
+.bar nav a { padding-block: 2px; }
+
+.page footer { flex: none; padding: 0 12px 6px; font-size: 0.75rem; }
+.page footer ul { max-width: none; padding: 0; border: 0; gap: 0 16px; }
+
+/* Wide enough for the footer links to share the bar. */
+@media (min-width: 1000px) {
+  .page footer { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 40px; padding: 0 12px; }
+}
+
+@media (max-width: 640px) {
+  .page { height: auto; }
+  .bar { gap: 10px; }
+  .bar header a { width: 84px; }
+  .bar header a img { width: 100px; height: 24px; margin-left: -8px; }
+  .bar nav { gap: 10px; }
+  .bar nav a { font-size: var(--text-sm); }
+}

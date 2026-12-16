@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { CardSide } from '@/play/table';
+import { CardBack, CardSide } from '@/play/table';
 import { isLandscapeType } from '@/utils/cardImage';
 import styles from './PlayArea.module.css';
 
-/** One card face, or a plain back when `side` is null. Hidden cards never load their art. */
-const CardView: React.FC<{ side: CardSide | null; lazy?: boolean }> = ({ side, lazy = false }) => {
+/** One card face, or its printed back when `side` is null. Hidden cards never load their art. */
+const CardView: React.FC<{ side: CardSide | null; back?: CardBack; lazy?: boolean }> = ({ side, back = 'player', lazy = false }) => {
   const [failed, setFailed] = useState<string | null>(null);
-  if (!side) return <span className={styles.back} />;
+  if (!side) return <span className={styles.back} data-back={back} />;
 
   const orientation = isLandscapeType(side.type) ? 'landscape' : 'portrait';
   if (!side.image || failed === side.image) {

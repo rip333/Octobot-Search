@@ -1,3 +1,5 @@
+import { isLandscapeType } from '@/utils/cardImage';
+
 /**
  * The play area's whole state and every way it can change.
  *
@@ -10,7 +12,8 @@ export const MAX_HANDS = 5;
 export const CARD_WIDTH = 126;
 export const CARD_HEIGHT = 176;
 /** Centers closer than this stack together; farther apart, the cards overlap. */
-const STACK_DISTANCE = 42;
+export const STACK_DISTANCE = 42;
+const COUNTER_SPACING = 46;
 /** Wide enough that a landscape scheme clears its neighbours. */
 const SLOT_WIDTH = CARD_HEIGHT + 8;
 const SLOT_HEIGHT = CARD_HEIGHT + 28;
@@ -94,6 +97,7 @@ export type Action =
   | { type: 'clear' }
   | { type: 'addHand' }
   | { type: 'removeHand' }
+  /** `x` and `y` are on the table. The counter joins the card there, or `stackId` when given. */
   | { type: 'addCounter'; label: string; value: number | null; x: number; y: number; stackId?: string }
   | { type: 'changeCounter'; counterId: string; by: number }
   | { type: 'moveCounter'; counterId: string; x: number; y: number }
@@ -110,9 +114,58 @@ export const visibleSide = (table: Table, card: CardInstance): CardSide | null =
   return card.faceUp ? face.front : face.back ?? null;
 };
 
+export type CardBack = 'player' | 'encounter' | 'villain';
+
+const VILLAIN_TYPES = new Set(['Villain', 'Leader', 'Main Scheme']);
+const ENCOUNTER_TYPES = new Set(['Minion', 'Treachery', 'Attachment', 'Environment', 'Side Scheme', 'Obligation']);
+const PLAYER_TYPES = new Set(['Hero', 'Alter-Ego', 'Ally', 'Event', 'Support', 'Upgrade', 'Resource', 'Player Side Scheme']);
+
+/** The printed back, from the card's type, so it stays the same whoever the card belongs to. */
+export const cardBack = (table: Table, card: CardInstance): CardBack => {
+  const { type } = table.faces[card.code].front;
+  if (VILLAIN_TYPES.has(type)) return 'villain';
+  if (ENCOUNTER_TYPES.has(type) || type.startsWith('Evidence')) return 'encounter';
+  if (PLAYER_TYPES.has(type)) return 'player';
+  // A type only a community set uses.
+  return card.owner === 'encounter' ? 'encounter' : 'player';
+};
+
 export const counterPosition = (table: Table, counter: Counter): { x: number; y: number } => {
   const stack = counter.stackId && table.stacks.find(({ id }) => id === counter.stackId);
   return stack ? { x: stack.x + counter.x, y: stack.y + counter.y } : { x: counter.x, y: counter.y };
+};
+
+/** The three counter types, by label. Any other numbered counter is an all-purpose one with its own name. */
+export const COUNTER_TYPES = ['Damage', 'Threat', 'All purpose'] as const;
+export type CounterKind = 'damage' | 'threat' | 'general' | 'marker';
+
+/** Read from the label, so tables saved before there were three types need no conversion. */
+export const counterKind = ({ label, value }: Pick<Counter, 'label' | 'value'>): CounterKind => {
+  if (value === null) return 'marker';
+  const name = label.toLowerCase();
+  return name === 'damage' || name === 'threat' ? name : 'general';
+};
+
+/** The first place at or below a point where a new counter covers no other. */
+export const openCounterSpot = (table: Table, x: number, y: number): { x: number; y: number } => {
+  const taken = table.counters.map(counter => counterPosition(table, counter));
+  let spot = { x, y };
+  while (taken.some(other => Math.hypot(other.x - spot.x, other.y - spot.y) < COUNTER_SPACING)) {
+    spot = { x, y: spot.y + COUNTER_SPACING };
+  }
+  return spot;
+};
+
+/** Where a counter put down at a point belongs: on the top card there, or loose on the table. */
+const landingPlace = (table: Table, x: number, y: number): Pick<Counter, 'x' | 'y' | 'stackId'> => {
+  const stack = [...table.stacks].reverse().find(candidate => {
+    const side = visibleSide(table, topCard(candidate));
+    // A scheme is printed sideways, so a quarter turn stands it upright.
+    const sideways = (side !== null && isLandscapeType(side.type)) !== (candidate.rotation % 180 !== 0);
+    return Math.abs(candidate.x - x) < (sideways ? CARD_HEIGHT : CARD_WIDTH) / 2
+      && Math.abs(candidate.y - y) < (sideways ? CARD_WIDTH : CARD_HEIGHT) / 2;
+  });
+  return stack ? { stackId: stack.id, x: x - stack.x, y: y - stack.y } : { x, y };
 };
 
 /** The nearest grid slot to a point that no stack occupies. */
@@ -307,14 +360,19 @@ const reduce = (table: Table, action: Action): Table => {
 
     case 'takeTop': {
       const stack = table.stacks.find(({ id }) => id === action.stackId);
-      if (!stack || stack.cards.length < 2) return table;
+      // The last card of a deck or discard pile leaves as a plain card, not as the deck.
+      if (!stack || (stack.cards.length < 2 && !stack.role)) return table;
+      const id = `s${table.nextId}`;
       return {
         ...table,
         nextId: table.nextId + 1,
         stacks: [
           ...table.stacks.map(other => (other === stack ? { ...stack, cards: stack.cards.slice(0, -1) } : other)),
-          { id: `s${table.nextId}`, x: stack.x, y: stack.y, rotation: stack.rotation, cards: [topCard(stack)] },
+          { id, x: stack.x, y: stack.y, rotation: stack.rotation, cards: [topCard(stack)] },
         ],
+        // Counters on a plain pile belong to its top card, as when spreading; on a deck, to the deck.
+        counters: stack.role ? table.counters
+          : table.counters.map(counter => (counter.stackId === stack.id ? { ...counter, stackId: id } : counter)),
       };
     }
 
@@ -391,7 +449,9 @@ const reduce = (table: Table, action: Action): Table => {
 
     case 'addCounter': {
       const { label, value, x, y, stackId } = action;
-      const counter: Counter = { id: `k${table.nextId}`, label, value, x, y, ...(stackId ? { stackId } : {}) };
+      const onto = table.stacks.find(({ id }) => id === stackId);
+      const place = onto ? { stackId, x: x - onto.x, y: y - onto.y } : landingPlace(table, x, y);
+      const counter: Counter = { id: `k${table.nextId}`, label, value, ...place };
       return { ...table, nextId: table.nextId + 1, counters: [...table.counters, counter] };
     }
 
@@ -406,20 +466,11 @@ const reduce = (table: Table, action: Action): Table => {
 
     case 'moveCounter': {
       const { counterId, x, y } = action;
-      const stack = [...table.stacks].reverse().find(candidate => {
-        const sideways = candidate.rotation % 180 !== 0;
-        return Math.abs(candidate.x - x) < (sideways ? CARD_HEIGHT : CARD_WIDTH) / 2
-          && Math.abs(candidate.y - y) < (sideways ? CARD_WIDTH : CARD_HEIGHT) / 2;
-      });
+      const place = landingPlace(table, x, y);
       return {
         ...table,
-        counters: table.counters.map(counter => {
-          if (counter.id !== counterId) return counter;
-          const { id, label, value } = counter;
-          return stack
-            ? { id, label, value, stackId: stack.id, x: x - stack.x, y: y - stack.y }
-            : { id, label, value, x, y };
-        }),
+        counters: table.counters.map(counter =>
+          (counter.id === counterId ? { id: counter.id, label: counter.label, value: counter.value, ...place } : counter)),
       };
     }
 

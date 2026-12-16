@@ -1,6 +1,6 @@
 # Deckbuilder and play area plan
 
-**Status:** S1, D1-D3 and P1-P4 are implemented and verified, 2026-12-15. On a branch; not merged.
+**Status:** S1, D1-D3 and P1-P4 are implemented and verified, 2026-12-15. Merged to `main` and live, 2026-12-16 (PR 6).
 The simulator format check below is still open, because the import box needs the owner's login.
 
 Differences from this plan, as built:
@@ -94,7 +94,9 @@ Pure functions in `src/deck/`, with no UI.
 ### D2 - Builder page
 
 - Choose a hero; the hero's own cards are added and locked.
-- Card pool: search by name or trait, and filter by aspect, type, cost and resource.
+- Card pool: one search box for name, trait and card text, and on/off chips for aspect,
+  type, cost and resource; several can be on at once. With no aspect chip on, it shows what the deck allows.
+  With a mouse, pointing at a row shows its card image.
 - Deck list grouped by type, with +/- buttons, count, cost curve, resource totals and warnings.
 - The browser remembers one working deck (`localStorage`), so a refresh does not lose it. "New deck"
   clears it after a confirmation. There are no accounts, no server storage and no deck library.
@@ -104,7 +106,11 @@ Pure functions in `src/deck/`, with no UI.
 
 ### D3 - Export
 
-- **Copy deck** puts the text on the clipboard and shows "Choose *hero* in the simulator".
+- **Copy for the simulator** puts the text on the clipboard and shows "Choose *hero* in the simulator".
+- **Copy for MarvelCDB** writes the form `marvelcdb.com/deck/import` reads, taken from its public source on
+  2026-12-16: the hero, then every card including the hero's own, as `3x Name (Pack)`. Its import cannot
+  reach a second card with the same name in the same pack, so those are left out and listed for the player.
+  **Verified 2026-12-16:** the owner imported an exported deck into MarvelCDB.
 - Whether the text includes the hero's own cards follows the format check.
 
 **Done when:** a deck exported here imports into the simulator with the same cards, confirmed by the

@@ -33,7 +33,7 @@ const SearchBar: React.FC = () => {
                     <MagnifyingGlass size={20} className={styles.searchIcon} aria-hidden="true" />
                     <input
                         aria-label="Search"
-                        placeholder="Search official cards"
+                        placeholder="Search Marvel Champions cards"
                         type="search"
                         key={routeSearchText}
                         defaultValue={routeSearchText}

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Action, CARD_HEIGHT, Owner, Stack, Table, findPile, topCard, visibleSide,
+  Action, CARD_HEIGHT, COUNTER_TYPES, Owner, Stack, Table, findPile, openCounterSpot, topCard, visibleSide,
 } from '@/play/table';
 import styles from './PlayArea.module.css';
 
@@ -8,7 +8,6 @@ export type MenuTarget =
   | { kind: 'stacks'; ids: string[]; x: number; y: number }
   | { kind: 'hand'; cardId: string; x: number; y: number };
 
-export const COUNTERS = ['Damage', 'Threat', 'Health'] as const;
 export const MARKERS = ['Stunned', 'Confused', 'Tough'] as const;
 export const ownerLabel = (owner: Owner): string => (owner === 'encounter' ? 'Encounter' : `Hand ${owner + 1}`);
 
@@ -90,6 +89,9 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
     const cardIds = stacks.flatMap(topFirst);
     const single = stacks.length === 1 ? stacks[0] : null;
     const pile = single && single.cards.length > 1 ? single : null;
+    const counter = (name: string, value: number | null, dy = 0): Action => ({
+      type: 'addCounter', label: name, value, stackId: stacks[0].id, ...openCounterSpot(table, stacks[0].x, stacks[0].y + dy),
+    });
     const take = (amount: number) => pile ? topFirst(pile).slice(0, amount) : [];
 
     return (
@@ -143,13 +145,13 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
         {single && (
           <fieldset>
             <legend>Counters</legend>
-            {COUNTERS.map(name => button(name, { type: 'addCounter', label: name, value: name === 'Health' ? 10 : 1, x: 0, y: 0, stackId: single.id }))}
-            {MARKERS.map(name => button(name, { type: 'addCounter', label: name, value: null, x: 0, y: -50, stackId: single.id }))}
+            {COUNTER_TYPES.map(name => button(name, counter(name, 1)))}
+            {MARKERS.map(name => button(name, counter(name, null, -50)))}
             <label>
-              Other
+              All purpose, named
               <input value={label} maxLength={20} onChange={event => setLabel(event.target.value)} />
             </label>
-            {label.trim() && button('Add counter', { type: 'addCounter', label: label.trim(), value: 1, x: 0, y: 0, stackId: single.id })}
+            {label.trim() && button('Add counter', counter(label.trim(), 1))}
           </fieldset>
         )}
       </>

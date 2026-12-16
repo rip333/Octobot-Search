@@ -117,3 +117,22 @@ for (const card of CARDS) {
 
 /** Every distinct catalog card with this name, ignoring case and punctuation. */
 export const catalogCardsNamed = (name: string): CatalogCard[] => BY_NAME.get(normalizeSearchText(name)) ?? [];
+
+/** Product names to the first two digits of their card codes. */
+const PACKS = new Map(Object.entries(raw.packs as Record<string, string[]>).map(([name, codes]) => [normalizeSearchText(name), codes]));
+
+/**
+ * The deck cards with this name printed in this pack, as originals; a reprint
+ * counts for the pack it is in. Identities are left out, because a list never
+ * counts them. `null` when no pack has that name.
+ */
+export const catalogCardsInPack = (name: string, pack: string): CatalogCard[] | null => {
+  const codes = PACKS.get(normalizeSearchText(pack));
+  if (!codes) return null;
+  const key = normalizeSearchText(name);
+  const found = CARDS.filter(card => codes.includes(card.id.slice(0, 2)) && normalizeSearchText(card.name) === key
+    && !IDENTITY_TYPES.has(card.type) && card.aspect !== 'Encounter');
+  // Punctuation is all that separates two of Groot's cards.
+  const exact = found.filter(card => card.name === name);
+  return Array.from(new Set((exact.length > 0 ? exact : found).flatMap(card => catalogCard(card.id) ?? [])));
+};

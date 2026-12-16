@@ -77,6 +77,9 @@ export const PALETTE = {
   'on-field': '#14202e',
   'field-hint': '#566575',
   focus: '#ffffff',
+  damage: '#f97316',
+  threat: '#facc15',
+  counter: '#34c759',
 } as const;
 
 export const PAGE_BACKGROUND = parseHex(PALETTE.page);
@@ -118,6 +121,10 @@ export const UI_COLOR_PAIRS: ReadonlyArray<{
   pair('focus ring against page background', 'focus', 'page', AA_LARGE_TEXT),
   pair('focus ring against the filter panel', 'focus', 'surface', AA_LARGE_TEXT),
   pair('selected chip against the filter panel', 'accent', 'surface', AA_LARGE_TEXT),
+  ...(['damage', 'threat', 'counter'] as const).flatMap(color => [
+    pair(`number on a ${color} counter (PlayArea.module.css .token)`, 'on-accent', color),
+    pair(`${color} counter against the play panel (PlayArea.module.css .token)`, color, 'surface', AA_LARGE_TEXT),
+  ]),
   ...CARD_CLASSIFICATIONS.map(({ name, color }) => ({
     name: `${name} pill border against the page (Shared.module.css .aspectPill)`,
     foreground: parseHex(color),
