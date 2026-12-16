@@ -3,6 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { HERO_SET_ID } from './support/fixtures.mjs';
 import { expect, test } from './support/test';
 
+/** Keep Up the Pressure, a player side scheme. */
+const SIDEWAYS_ID = '46018';
 const COLLECTION = `/cards/si/${HERO_SET_ID}`;
 const stack = (page: Page, name: RegExp | string) => page.locator('[data-stack]').and(page.getByLabel(name));
 /** A numbered counter, written as `Damage: 1`. */
@@ -213,7 +215,7 @@ test('each counter type is dragged onto the table, and onto a card that then car
   await expect(counter(page, 'Damage: 1')).toBeVisible();
 
   const surface = (await page.locator('[data-surface]').boundingBox())!;
-  for (const [name, shape, x] of [['Threat', 'path', 60], ['All purpose', 'rect', 160]] as const) {
+  for (const [name, kind, x] of [['Threat', 'threat', 60], ['All purpose', 'general', 160]] as const) {
     const start = await middle(palette(page, `${name} counter`));
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
@@ -221,11 +223,11 @@ test('each counter type is dragged onto the table, and onto a card that then car
     await page.mouse.up();
     // One only: the click that ends the drag must not add a second.
     await expect(counter(page, `${name}: 1`)).toHaveCount(1);
-    await expect(counter(page, `${name}: 1`).locator(shape)).toHaveCount(1);
+    await expect(counter(page, `${name}: 1`).locator(`[data-token="${kind}"]`)).toHaveCount(1);
     const at = await middle(counter(page, `${name}: 1`).locator('svg'));
     expect(Math.hypot(at.x - surface.x - x, at.y - surface.y - 80)).toBeLessThan(4);
   }
-  await expect(counter(page, 'Damage: 1').locator('circle')).toHaveCount(1);
+  await expect(counter(page, 'Damage: 1').locator('[data-token="damage"]')).toHaveCount(1);
 
   const before = await middle(counter(page, 'Damage: 1'));
   await card.focus();
@@ -402,6 +404,185 @@ test.describe('with touch', () => {
   });
 });
 
+const token = (page: Page, name: string) => page.locator('[data-counter]').and(page.getByLabel(name, { exact: true }));
+
+test('an acceleration token has no number, and adding another is how it grows', async ({ page }) => {
+  await page.goto('/play');
+  const acceleration = token(page, 'Acceleration');
+  await palette(page, 'Acceleration counter').press('Enter');
+  await palette(page, 'Acceleration counter').click();
+  await expect(acceleration).toHaveCount(2);
+  // A click changes nothing; a right-click or Delete takes one away, and undo returns it.
+  await acceleration.first().click();
+  await expect(acceleration).toHaveCount(2);
+  await acceleration.first().click({ button: 'right' });
+  await expect(acceleration).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await expect(acceleration).toHaveCount(2);
+  await acceleration.first().press('Delete');
+  await expect(acceleration).toHaveCount(1);
+  await page.reload();
+  await expect(acceleration).toHaveCount(1);
+  await drag(page, acceleration, palette(page, 'Acceleration counter'));
+  await expect(acceleration).toHaveCount(0);
+});
+
+test('status cards hang below their card at their printed size, can be read, and leave', async ({ page }) => {
+  await page.goto('/play');
+  await addCards(page, '/card/90001');
+  const card = stack(page, 'Tangled Strand');
+  await drag(page, palette(page, 'Stunned status card'), card);
+  await card.click();
+  await palette(page, 'Tough status card').click();
+  const below = async (name: string) => {
+    const host = (await card.boundingBox())!;
+    const status = (await token(page, name).locator('img').boundingBox())!;
+    return { gap: (status.y - host.y - host.height) / host.height, width: status.width / Math.min(host.width, host.height) };
+  };
+  // Nothing of the card is hidden, and the second leaves the first one's name in view.
+  expect((await below('Stunned')).gap).toBeCloseTo(0, 1);
+  expect((await below('Stunned')).width).toBeCloseTo(1, 1);
+  expect((await below('Tough')).gap).toBeCloseTo(37 / 183, 1);
+  await card.focus();
+  await page.keyboard.press('e');
+  await expect.poll(async () => Math.abs((await below('Stunned')).gap)).toBeLessThan(0.03);
+  await page.keyboard.press('q');
+
+  // Read by click, by key, or while Alt is held.
+  const enlarged = page.getByRole('button', { name: 'Tough, enlarged. Close' });
+  await token(page, 'Tough').click();
+  await enlarged.click();
+  await token(page, 'Tough').press('Enter');
+  await enlarged.click();
+  await token(page, 'Tough').hover();
+  await page.keyboard.down('Alt');
+  await expect(enlarged).toBeVisible();
+  await page.keyboard.up('Alt');
+  await expect(enlarged).toHaveCount(0);
+
+  await token(page, 'Stunned').press('Delete');
+  await expect(token(page, 'Stunned')).toHaveCount(0);
+  await drag(page, token(page, 'Tough'), palette(page, 'Tough status card'));
+  await expect(token(page, 'Tough')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(token(page, 'Tough')).toHaveCount(1);
+});
+
+test.describe('turning what is held', () => {
+  const turn = (locator: Locator) => locator.evaluate(element => Number(/rotate\((-?\d+)deg\)/.exec((element as HTMLElement).style.transform)?.[1]));
+  const hold = async (page: Page, from: Locator, x: number, y: number, keys: string[], { wait = 0, early = false, corner = false } = {}) => {
+    const surface = (await page.locator('[data-surface]').boundingBox())!;
+    const box = (await from.boundingBox())!;
+    const start = corner ? { x: box.x + 6, y: box.y + 6 } : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.waitForTimeout(wait);
+    if (early) for (const key of keys) await page.keyboard.press(key);
+    await page.mouse.move(surface.x + x, surface.y + y, { steps: 8 });
+    if (!early) for (const key of keys) await page.keyboard.press(key);
+    return { x: surface.x + x, y: surface.y + y };
+  };
+
+  test('turns one card about the pointer, and returns it whole when let go off the table', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '/card/90001');
+    const card = stack(page, 'Tangled Strand');
+    const before = await middle(card);
+    const pointer = await hold(page, card, 200, 200, ['e'], { corner: true });
+    // Shown at once, before letting go.
+    expect(await turn(card)).toBe(90);
+    const box = (await card.boundingBox())!;
+    expect(pointer.x).toBeGreaterThan(box.x);
+    expect(pointer.x).toBeLessThan(box.x + box.width);
+    expect(pointer.y).toBeGreaterThan(box.y);
+    expect(pointer.y).toBeLessThan(box.y + box.height);
+    await page.mouse.up();
+    expect((await middle(card)).x).toBeCloseTo(box.x + box.width / 2, 0);
+    // Just after letting go, the keys still mean this card.
+    await page.keyboard.press('e');
+    await expect.poll(() => turn(card)).toBe(180);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => turn(card)).toBe(0);
+    expect((await middle(card)).x).toBeCloseTo(before.x, 0);
+
+    await hold(page, card, 200, 200, ['q', 'f']);
+    const panel = await middle(page.locator('#add-cards'));
+    await page.mouse.move(panel.x, panel.y, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(() => turn(card)).toBe(0);
+    await expect(card).toHaveCount(1);
+    expect((await middle(card)).x).toBeCloseTo(before.x, 0);
+  });
+
+  test('turns only the card taken off a pile, or the whole pile once lifted', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    const deck = stack(page, /^Hand 1 deck/);
+    const taken = stack(page, /^(Haymaker|Face-down player card)$/);
+    for (const early of [false, true]) {
+      await hold(page, deck, 130, 150, ['e', 'f', 'e', 'e'], { early });
+      await page.mouse.up();
+      await expect(stack(page, /^Haymaker$/)).toHaveCount(1);
+      expect([await turn(taken), await turn(deck)]).toEqual([270, 0]);
+      await expect(deck).toHaveAccessibleName(/5 cards/);
+      await page.keyboard.press('e');
+      await expect.poll(() => turn(taken)).toBe(0);
+      expect(await turn(deck)).toBe(0);
+      // The turn just now, then the whole drag.
+      await page.keyboard.press('Control+z');
+      await page.keyboard.press('Control+z');
+      await expect(taken).toHaveCount(0);
+      await expect(deck).toHaveAccessibleName(/6 cards/);
+    }
+
+    const before = await middle(deck);
+    await hold(page, deck, 250, 200, ['q'], { wait: 1200 });
+    await page.mouse.up();
+    expect(await turn(deck)).toBe(270);
+    await expect(deck).toHaveAccessibleName(/6 cards/);
+    await page.keyboard.press('Control+z');
+    expect(await turn(deck)).toBe(0);
+    expect((await middle(deck)).x).toBeCloseTo(before.x, 0);
+  });
+
+  test('turns a card from the hand, which lands turned and returns upright', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    await page.getByRole('button', { name: 'Draw a card' }).click();
+    const inHand = page.locator('[data-hand-card]');
+    for (const early of [false, true]) {
+      await hold(page, inHand, 130, 150, ['e'], { early });
+      await page.mouse.up();
+      const landed = stack(page, /^Haymaker$/);
+      expect(await turn(landed)).toBe(90);
+      await page.keyboard.press('e');
+      await expect.poll(() => turn(landed)).toBe(180);
+      await page.keyboard.press('Control+z');
+      await page.keyboard.press('Control+z');
+      await expect(inHand).toHaveCount(1);
+      await expect(landed).toHaveCount(0);
+    }
+  });
+
+  test('turns every selected stack in place, as without holding them', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '/card/90001');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    const card = stack(page, 'Tangled Strand');
+    const deck = stack(page, /^Hand 1 deck/);
+    await card.click();
+    await deck.click({ modifiers: ['Shift'] });
+    const apart = (await middle(deck)).x - (await middle(card)).x;
+    await hold(page, card, 200, 200, ['e']);
+    await page.mouse.up();
+    expect([await turn(card), await turn(deck)]).toEqual([90, 90]);
+    expect((await middle(deck)).x - (await middle(card)).x).toBeCloseTo(apart, 0);
+    await page.keyboard.press('Control+z');
+    expect([await turn(card), await turn(deck)]).toEqual([0, 0]);
+  });
+});
+
 test('F flips what is being dragged, as part of the same undo', async ({ page }) => {
   await page.goto('/play');
   await addCards(page, '3x Haymaker\n3x Energy');
@@ -463,6 +644,338 @@ test('F never turns the deck over when its top card was the one taken', async ({
   await expect(stack(page, /^Haymaker$/)).toHaveCount(1);
   await page.keyboard.press('Control+z');
   await expect(deck).toHaveAccessibleName('Hand 1 deck 5 cards, Face-down player card');
+});
+
+test.describe('the trash', () => {
+  const trashed = (page: Page, count: number) => expect(page.getByRole('button', { name: `Trash (${count})`, exact: true })).toBeVisible();
+
+  test('Delete sends what is pointed at, selected or held, and never more', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    const deck = stack(page, /^Hand 1 deck/);
+    const surface = (await page.locator('[data-surface]').boundingBox())!;
+    const inHand = page.locator('[data-hand-card]');
+
+    // Typing is only typing.
+    await deck.click();
+    await page.locator('#add-cards').fill('abc');
+    await page.locator('#add-cards').press('Backspace');
+    await page.locator('#add-cards').press('Delete');
+    await trashed(page, 0);
+    await page.locator('#add-cards').fill('');
+
+    // The hand card under the pointer, though the deck was the last thing clicked. A second press finds nothing.
+    await page.getByRole('button', { name: 'Draw a card' }).click();
+    await deck.click();
+    await inHand.hover();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Delete');
+    await trashed(page, 1);
+    await expect(deck).toHaveAccessibleName(/5 cards/);
+
+    // The card just taken off the deck: before moving, on the way, and after dropping. Each drag is one undo.
+    const grab = async () => {
+      const start = await middle(deck);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+    };
+    const carry = () => page.mouse.move(surface.x + 130, surface.y + 150, { steps: 8 });
+    for (const when of ['grabbed', 'held', 'dropped'] as const) {
+      await grab();
+      if (when !== 'grabbed') await carry();
+      if (when === 'dropped') await page.mouse.up();
+      await page.keyboard.press('Delete');
+      await page.keyboard.press('Delete');
+      await page.mouse.up();
+      await trashed(page, 2);
+      await expect(deck).toHaveAccessibleName(/4 cards/);
+      await expect(page.locator('[data-stack]')).toHaveCount(1);
+      await page.keyboard.press('Control+z');
+      if (when === 'dropped') await page.keyboard.press('Control+z');
+      await trashed(page, 1);
+      await expect(deck).toHaveAccessibleName(/5 cards/);
+    }
+
+    // A counter under the pointer goes alone, then the pile itself.
+    await deck.click();
+    await palette(page, 'Damage counter').click();
+    await counter(page, 'Damage: 1').hover();
+    await page.keyboard.press('Delete');
+    await expect(counter(page, 'Damage: 1')).toHaveCount(0);
+    await expect(deck).toHaveAccessibleName(/5 cards/);
+    await deck.focus();
+    await page.keyboard.press('Delete');
+    await trashed(page, 6);
+    await expect(page.locator('[data-stack]')).toHaveCount(0);
+    await page.reload();
+    await trashed(page, 6);
+  });
+
+  test('gives cards back from its window, and takes them from the menu', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    await stack(page, /^Hand 1 deck/).click({ button: 'right' });
+    await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Trash', exact: true }).click();
+    await page.getByRole('button', { name: 'Trash (6)' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Trash' });
+    await expect(dialog.getByRole('status')).toContainText('6 cards, newest first');
+    await expect(dialog.getByRole('button', { name: 'Shuffle and close' })).toHaveCount(0);
+    expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations.map(({ id }) => id)).toEqual([]);
+    await dialog.getByRole('searchbox').fill('energy');
+    await expect(dialog.locator('li')).toHaveCount(3);
+    for (const place of ['Table', 'Table', 'Hand']) {
+      await dialog.locator('[data-pile-card]').first().click();
+      await dialog.getByRole('group').getByRole('button', { name: place }).click();
+    }
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await trashed(page, 3);
+    // Side by side, not in one heap.
+    await expect(stack(page, /^Energy$/)).toHaveCount(2);
+    await expect(page.locator('[data-hand-card]')).toHaveCount(1);
+    await page.locator('[data-hand-card]').click();
+    await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Trash', exact: true }).click();
+    await trashed(page, 4);
+    await page.getByRole('button', { name: 'Clear table' }).click();
+    await trashed(page, 0);
+  });
+});
+
+test('a card image is shown whole, with nothing trimmed and no bars, wherever it is drawn', async ({ page }) => {
+  // The sizes of the official images; Keep Up the Pressure is printed sideways.
+  await page.route('**/api/card-images/**', route => {
+    const [width, height] = route.request().url().includes(SIDEWAYS_ID) ? [1030, 710] : [715, 1035];
+    return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>` });
+  });
+  /** The most that is cut off or left empty at any edge pair, as a share of the box. */
+  const worst = (images: Locator) => images.evaluateAll(elements => Math.max(...elements.map(element => {
+    const image = element as HTMLImageElement;
+    const box = [image.clientWidth, image.clientHeight];
+    const natural = [image.naturalWidth, image.naturalHeight];
+    const fits = box.map((size, axis) => size / natural[axis]);
+    const scale = getComputedStyle(image).objectFit === 'cover' ? Math.max(...fits) : Math.min(...fits);
+    return natural[0] === 0 ? 1 : Math.max(...box.map((size, axis) => Math.abs(natural[axis] * scale - size) / size));
+  })));
+  const art = page.locator('[data-stack] img[data-orientation]');
+
+  await page.goto('/play');
+  await addCards(page, '1x Haymaker\n1x Energy\n1x Keep Up the Pressure');
+  await stack(page, /3 cards/).click({ button: 'right' });
+  await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Search' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cards in this pile' });
+  await expect.poll(() => worst(dialog.locator('li', { hasNotText: 'Pressure' }).locator('img'))).toBeLessThan(0.01);
+  for (const left of [2, 1, 0]) {
+    await dialog.locator('[data-pile-card]').first().click();
+    await dialog.getByRole('button', { name: 'Table' }).click();
+    await expect(dialog.locator('li')).toHaveCount(left);
+  }
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  await expect(art.first()).toBeVisible();
+  await expect.poll(() => worst(art)).toBeLessThan(0.01);
+  const top = page.locator('[data-stack]').last();
+  await top.focus();
+  await page.keyboard.press('e');
+  expect(await worst(art)).toBeLessThan(0.01);
+  await page.keyboard.down('Alt');
+  await expect.poll(() => worst(page.getByRole('button', { name: /enlarged\. Close/ }).locator('img'))).toBeLessThan(0.01);
+  await page.keyboard.up('Alt');
+});
+
+test.describe('the search window', () => {
+  const openSearch = async (page: Page) => {
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy\n2x Uppercut');
+    await stack(page, /^Hand 1 deck/).click({ button: 'right' });
+    await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Search' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Cards in this pile' });
+    return {
+      dialog,
+      filter: dialog.getByRole('searchbox', { name: 'Filter by name or type' }),
+      card: (name: string) => dialog.getByRole('button', { name, exact: true }),
+      options: dialog.getByRole('group'),
+    };
+  };
+  const violations = async (page: Page) =>
+    (await new AxeBuilder({ page }).include('dialog').analyze()).violations.map(({ id, nodes }) => [id, nodes[0].html]);
+
+  test('shows options only for the one selected card, without moving the others', async ({ page }) => {
+    const { dialog, card, options } = await openSearch(page);
+    await expect(options).toHaveCount(0);
+    expect(await violations(page)).toEqual([]);
+    const places = () => dialog.locator('li').evaluateAll(items => items.map(item => JSON.stringify(item.getBoundingClientRect())));
+    const before = await places();
+
+    await card('Haymaker').first().click();
+    await expect(options).toHaveAccessibleName('Move Haymaker');
+    await expect(card('Haymaker').first()).toHaveAttribute('aria-pressed', 'true');
+    expect(await places()).toEqual(before);
+    expect(await violations(page)).toEqual([]);
+    await card('Energy').first().click();
+    await expect(options).toHaveAccessibleName('Move Energy');
+    // Its top edge, clear of the options laid over it.
+    await card('Energy').first().click({ position: { x: 60, y: 8 } });
+    await expect(options).toHaveCount(0);
+
+    await card('Energy').first().click();
+    await options.getByRole('button', { name: 'Hand' }).click();
+    await expect(card('Energy')).toHaveCount(2);
+    await expect(options).toHaveCount(0);
+    await expect(page.locator('[data-hand-card]')).toHaveCount(1);
+  });
+
+  test('filters as you type, by name and type, and drops a hidden selection', async ({ page }) => {
+    const { dialog, filter, card, options } = await openSearch(page);
+    await expect(filter).toBeFocused();
+    await card('Haymaker').first().click();
+    await filter.fill('HÁY');
+    await expect(card('Haymaker')).toHaveCount(3);
+    await expect(dialog.getByRole('status')).toContainText('3 of 8 cards');
+    await expect(options).toHaveCount(1);
+    await filter.fill('resource');
+    await expect(card('Energy')).toHaveCount(3);
+    await expect(card('Haymaker')).toHaveCount(0);
+    await filter.fill('');
+    await expect(options).toHaveCount(0);
+    await filter.fill('zzz');
+    await expect(dialog.getByText('No cards match that filter.')).toBeVisible();
+    await expect(dialog.getByRole('status')).toContainText('0 of 8 cards');
+  });
+
+  test('works from the keyboard, with focus going on to the next card', async ({ page }) => {
+    const { dialog, filter, card, options } = await openSearch(page);
+    await filter.fill('haymaker');
+    await page.keyboard.press('Tab');
+    await expect(card('Haymaker').first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(options.getByRole('button', { name: 'Hand' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(card('Haymaker')).toHaveCount(2);
+    await expect(card('Haymaker').first()).toBeFocused();
+    await expect(dialog.getByRole('status')).toContainText('Haymaker moved to your hand.');
+
+    // Back into the pile: the list follows its real order, and focus still moves on.
+    await filter.fill('');
+    const names = () => dialog.locator('li').evaluateAll(items => items.map(item => item.textContent));
+    const top = (await names())[0]!;
+    await dialog.locator('li button').first().focus();
+    const next = await dialog.locator('li').nth(1).locator('[data-pile-card]').getAttribute('data-pile-card');
+    await page.keyboard.press('Space');
+    await options.getByRole('button', { name: 'Bottom' }).press('Enter');
+    expect((await names()).at(-1)).toBe(top);
+    await expect(dialog.locator(`[data-pile-card="${next}"]`)).toBeFocused();
+    await expect(dialog.locator('li')).toHaveCount(7);
+
+    // The last match leaves nowhere to go but the count.
+    await filter.fill('uppercut');
+    for (const left of [1, 0]) {
+      await card('Uppercut').first().press('Enter');
+      await options.getByRole('button', { name: 'Discard' }).press('Enter');
+      await expect(card('Uppercut')).toHaveCount(left);
+    }
+    await expect(dialog.getByRole('status')).toBeFocused();
+  });
+
+  test('shows the top few cards without a filter', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    await stack(page, /^Hand 1 deck/).click({ button: 'right' });
+    await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Look at them' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Cards in this pile' });
+    await expect(dialog.getByRole('searchbox')).toHaveCount(0);
+    await expect(dialog.getByRole('status')).toContainText(/^\d cards?, top first/);
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 640 } });
+
+    test('does not open the keyboard, and keeps the filter in view', async ({ page }) => {
+      await page.goto('/play');
+      await addCards(page, '3x Haymaker\n3x Energy\n2x Uppercut');
+      await stack(page, /^Hand 1 deck/).focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Search' }).tap();
+      const dialog = page.getByRole('dialog', { name: 'Cards in this pile' });
+      await expect(dialog.getByRole('status')).toBeFocused();
+      await dialog.locator('[data-pile-card]').last().tap();
+      await expect(dialog.getByRole('group').getByRole('button', { name: 'Discard' })).toBeInViewport();
+      await expect(dialog.getByRole('searchbox')).toBeInViewport({ ratio: 1 });
+      expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+    });
+  });
+});
+
+test.describe('a shuffle', () => {
+  const announced = (page: Page) => page.getByRole('status').getByText('Shuffled', { exact: true });
+  /** Counts every riffle drawn, however briefly. */
+  const countRiffles = async (page: Page) => {
+    await page.evaluate(() => {
+      const seen = window as unknown as { riffles: number };
+      seen.riffles = 0;
+      new MutationObserver(changes => changes.forEach(({ addedNodes }) => addedNodes.forEach(node => {
+        if (node instanceof Element && node.matches('[data-riffle]')) seen.riffles += 1;
+      }))).observe(document.body, { childList: true, subtree: true });
+    });
+    return () => page.evaluate(() => (window as unknown as { riffles: number }).riffles);
+  };
+
+  test('plays for every way to shuffle, replays, and leaves the table free', async ({ page }) => {
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    const deck = stack(page, /^Hand 1 deck/);
+    const menu = page.getByRole('dialog', { name: 'Card actions' });
+    const riffles = await countRiffles(page);
+
+    // Twice in a row, faster than it plays.
+    await deck.focus();
+    await page.keyboard.press('r');
+    await page.keyboard.press('r');
+    await expect.poll(riffles).toBe(2);
+    await expect(announced(page)).toHaveCount(1);
+    // Only the backs: no art of a hidden card.
+    await expect(deck.locator('img')).toHaveCount(0);
+    // A draw does not wait for it, and undoing shows no shuffle.
+    await page.keyboard.press('r');
+    await page.keyboard.press('1');
+    await expect(deck).toHaveAccessibleName(/5 cards/);
+    await page.keyboard.press('r');
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('[data-riffle]')).toHaveCount(0);
+    expect(await riffles()).toBe(4);
+
+    await deck.click({ button: 'right' });
+    await menu.getByRole('button', { name: 'Shuffle', exact: true }).click();
+    await expect.poll(riffles).toBe(5);
+    await deck.click({ button: 'right' });
+    await menu.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Shuffle and close' }).click();
+    await expect.poll(riffles).toBe(6);
+
+    await page.locator('[data-hand-card]').click();
+    await menu.getByRole('button', { name: /discard/i }).click();
+    await page.getByRole('button', { name: 'Shuffle discard into deck' }).click();
+    await expect.poll(riffles).toBe(7);
+    await expect(deck).toHaveAccessibleName(/6 cards/);
+    await expect(page.locator('[data-riffle]')).toHaveCount(0);
+  });
+
+  test('is a still label where motion is unwelcome', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/play');
+    await addCards(page, '3x Haymaker\n3x Energy');
+    const deck = stack(page, /^Hand 1 deck/);
+    const riffles = await countRiffles(page);
+    await deck.focus();
+    await page.keyboard.press('r');
+    await expect(deck).toContainText('Shuffled');
+    await expect(announced(page)).toHaveCount(1);
+    await page.keyboard.press('r');
+    await expect(deck).toContainText('Shuffled ×2');
+    await expect(deck).not.toContainText('Shuffled');
+    expect(await riffles()).toBe(0);
+  });
 });
 
 test.describe('a deck under a finger', () => {
@@ -585,7 +1098,7 @@ for (const path of ['/deckbuilder', '/play']) {
     if (path === '/play') {
       await addCards(page, COLLECTION);
       await page.getByRole('button', { name: 'Draw a card' }).click();
-      for (const name of ['Damage', 'Threat', 'All purpose']) await palette(page, `${name} counter`).click();
+      for (const name of ['Damage counter', 'Threat counter', 'All purpose counter', 'Acceleration counter', 'Stunned status card']) await palette(page, name).click();
     } else {
       await page.getByRole('combobox', { name: 'Hero' }).selectOption('spider_man');
     }

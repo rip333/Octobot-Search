@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Action, CARD_HEIGHT, COUNTER_TYPES, Owner, Stack, Table, findPile, openCounterSpot, topCard, visibleSide,
+  ACCELERATION, Action, CARD_HEIGHT, COUNTER_TYPES, Owner, STATUS_CARDS, Stack, Table, findPile, openCounterSpot, startingValue, topCard,
+  visibleSide,
 } from '@/play/table';
 import styles from './PlayArea.module.css';
 
@@ -8,7 +9,6 @@ export type MenuTarget =
   | { kind: 'stacks'; ids: string[]; x: number; y: number }
   | { kind: 'hand'; cardId: string; x: number; y: number };
 
-export const MARKERS = ['Stunned', 'Confused', 'Tough'] as const;
 export const ownerLabel = (owner: Owner): string => (owner === 'encounter' ? 'Encounter' : `Hand ${owner + 1}`);
 
 const SPREAD_LIMIT = 30;
@@ -75,6 +75,7 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
         {button('Play face down', play(false))}
         {button('Enlarge', () => onEnlarge(cardId))}
         {button('Discard', { type: 'moveCards', cardIds: [cardId], to: { kind: 'discard' } })}
+        {button('Trash', { type: 'moveCards', cardIds: [cardId], to: { kind: 'trash' } })}
         {deckButtons([cardId], card.owner)}
         {index > 0 && button('Move left', move(index - 1))}
         {index < table.hands[hand].length - 1 && button('Move right', move(index + 1))}
@@ -89,8 +90,8 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
     const cardIds = stacks.flatMap(topFirst);
     const single = stacks.length === 1 ? stacks[0] : null;
     const pile = single && single.cards.length > 1 ? single : null;
-    const counter = (name: string, value: number | null, dy = 0): Action => ({
-      type: 'addCounter', label: name, value, stackId: stacks[0].id, ...openCounterSpot(table, stacks[0].x, stacks[0].y + dy),
+    const counter = (name: string, value: number | null): Action => ({
+      type: 'addCounter', label: name, value, stackId: stacks[0].id, ...openCounterSpot(table, stacks[0].x, stacks[0].y),
     });
     const take = (amount: number) => pile ? topFirst(pile).slice(0, amount) : [];
 
@@ -139,14 +140,13 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
               {[...table.hands.keys(), 'encounter' as const].map(owner => <option key={owner} value={owner}>{ownerLabel(owner)}</option>)}
             </select>
           </label>
-          {button('Remove from table', { type: 'remove', stackIds: ids })}
+          {button('Trash', { type: 'moveCards', cardIds, to: { kind: 'trash' } })}
         </fieldset>
 
         {single && (
           <fieldset>
             <legend>Counters</legend>
-            {COUNTER_TYPES.map(name => button(name, counter(name, 1)))}
-            {MARKERS.map(name => button(name, counter(name, null, -50)))}
+            {[...COUNTER_TYPES, ACCELERATION, ...STATUS_CARDS].map(name => button(name, counter(name, startingValue(name))))}
             <label>
               All purpose, named
               <input value={label} maxLength={20} onChange={event => setLabel(event.target.value)} />
