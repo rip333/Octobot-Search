@@ -5,15 +5,19 @@ import { isLandscapeType } from '@/utils/cardImage';
  *
  * Everything on the table is a stack; a single card is a stack of one. All
  * changes go through `applyAction`, which never loses or duplicates a card:
- * only `import`, `remove` and `clear` change which cards exist.
+ * only `import` and `clear` change which cards exist.
  */
 export const MAX_HANDS = 5;
-/** Card size in table units. */
+/** Card size in table units, in the shape of the card images (715 by 1035), so none is trimmed. The stylesheet takes it from here. */
 export const CARD_WIDTH = 126;
-export const CARD_HEIGHT = 176;
+export const CARD_HEIGHT = 183;
 /** Centers closer than this stack together; farther apart, the cards overlap. */
 export const STACK_DISTANCE = 42;
-const COUNTER_SPACING = 46;
+/** A status card beside a normal one: as wide, and just under half as tall. */
+export const STATUS_HEIGHT = 82;
+/** How much of each status card shows above the next: the part with its name. */
+const STATUS_STEP = 37;
+const COUNTER_SPACING = 50;
 /** Wide enough that a landscape scheme clears its neighbours. */
 const SLOT_WIDTH = CARD_HEIGHT + 8;
 const SLOT_HEIGHT = CARD_HEIGHT + 28;
@@ -43,7 +47,7 @@ export interface Stack {
 export interface Counter {
   id: string;
   label: string;
-  /** `null` is a plain marker, such as Stunned. */
+  /** `null` is a token without a number, such as Stunned or Acceleration. */
   value: number | null;
   /** Center; relative to the stack's center while attached. */
   x: number;
@@ -60,10 +64,12 @@ export interface Table {
   counters: Counter[];
   hands: CardInstance[][];
   activeHand: number;
+  /** Cards out of the game until someone pulls them back; the last one went in last. Not a discard pile: nothing reshuffles it. */
+  trash: CardInstance[];
 }
 
 export const EMPTY_TABLE: Table = {
-  version: 1, nextId: 1, faces: {}, stacks: [], counters: [], hands: [[]], activeHand: 0,
+  version: 1, nextId: 1, faces: {}, stacks: [], counters: [], hands: [[]], activeHand: 0, trash: [],
 };
 
 /** One group of imported cards, listed top card first. */
@@ -78,8 +84,9 @@ export interface ImportPayload { faces: Record<string, CardFace>; piles: ImportP
 export type Destination =
   | { kind: 'hand'; hand: number; index?: number }
   | { kind: 'stack'; stackId: string; place: 'top' | 'bottom' }
-  | { kind: 'table'; x: number; y: number; faceUp?: boolean }
-  | { kind: 'discard' };
+  | { kind: 'table'; x: number; y: number; faceUp?: boolean; rotation?: Rotation }
+  | { kind: 'discard' }
+  | { kind: 'trash' };
 
 export type Action =
   | { type: 'import'; payload: ImportPayload; x: number; y: number }
@@ -93,7 +100,6 @@ export type Action =
   | { type: 'spread'; stackId: string }
   | { type: 'reshuffle'; owner: Owner; seed: number }
   | { type: 'setOwner'; stackIds: string[]; owner: Owner }
-  | { type: 'remove'; stackIds: string[] }
   | { type: 'clear' }
   | { type: 'addHand' }
   | { type: 'removeHand' }
@@ -102,6 +108,8 @@ export type Action =
   | { type: 'changeCounter'; counterId: string; by: number }
   | { type: 'moveCounter'; counterId: string; x: number; y: number }
   | { type: 'removeCounter'; counterId: string };
+
+export const turned = (rotation: Rotation, by: 90 | -90): Rotation => ((rotation + by + 360) % 360) as Rotation;
 
 export const topCard = (stack: Stack): CardInstance => stack.cards[stack.cards.length - 1];
 
@@ -130,18 +138,45 @@ export const cardBack = (table: Table, card: CardInstance): CardBack => {
   return card.owner === 'encounter' ? 'encounter' : 'player';
 };
 
+/** Whether a stack lies wider than tall. A scheme is printed sideways, so a quarter turn stands it upright. */
+const isSideways = (table: Table, stack: Stack): boolean => {
+  const side = visibleSide(table, topCard(stack));
+  return (side !== null && isLandscapeType(side.type)) !== (stack.rotation % 180 !== 0);
+};
+
+/** Half a stack's width and height as it lies. */
+const halfSize = (table: Table, stack: Stack): { x: number; y: number } =>
+  (isSideways(table, stack) ? { x: CARD_HEIGHT / 2, y: CARD_WIDTH / 2 } : { x: CARD_WIDTH / 2, y: CARD_HEIGHT / 2 });
+
+/**
+ * The center of a counter on the table. Status cards hang below the card they
+ * are on, fanned so each name shows and nothing on the card is hidden. That is
+ * worked out here and not stored, so it follows every turn and removal.
+ */
 export const counterPosition = (table: Table, counter: Counter): { x: number; y: number } => {
   const stack = counter.stackId && table.stacks.find(({ id }) => id === counter.stackId);
+  if (stack && counterKind(counter) === 'status') {
+    const place = table.counters.filter(other => other.stackId === stack.id && counterKind(other) === 'status').indexOf(counter);
+    return { x: stack.x, y: stack.y + halfSize(table, stack).y + STATUS_HEIGHT / 2 + place * STATUS_STEP };
+  }
   return stack ? { x: stack.x + counter.x, y: stack.y + counter.y } : { x: counter.x, y: counter.y };
 };
 
-/** The three counter types, by label. Any other numbered counter is an all-purpose one with its own name. */
+/** The three numbered types, by label. Any other numbered counter is an all-purpose one with its own name. */
 export const COUNTER_TYPES = ['Damage', 'Threat', 'All purpose'] as const;
-export type CounterKind = 'damage' | 'threat' | 'general' | 'marker';
+/** Always +1, so it has no number to change: more of them means more acceleration. */
+export const ACCELERATION = 'Acceleration';
+export const STATUS_CARDS = ['Stunned', 'Confused', 'Tough'] as const;
+export type CounterKind = 'damage' | 'threat' | 'general' | 'acceleration' | 'status';
+
+/** What a new counter starts at: `null` for those without a number. */
+export const startingValue = (label: string): number | null =>
+  (label === ACCELERATION || (STATUS_CARDS as readonly string[]).includes(label) ? null : 1);
 
 /** Read from the label, so tables saved before there were three types need no conversion. */
 export const counterKind = ({ label, value }: Pick<Counter, 'label' | 'value'>): CounterKind => {
-  if (value === null) return 'marker';
+  if (value === null && label === ACCELERATION) return 'acceleration';
+  if (value === null && startingValue(label) === null) return 'status';
   const name = label.toLowerCase();
   return name === 'damage' || name === 'threat' ? name : 'general';
 };
@@ -156,20 +191,21 @@ export const openCounterSpot = (table: Table, x: number, y: number): { x: number
   return spot;
 };
 
-/** Where a counter put down at a point belongs: on the top card there, or loose on the table. */
-const landingPlace = (table: Table, x: number, y: number): Pick<Counter, 'x' | 'y' | 'stackId'> => {
-  const stack = [...table.stacks].reverse().find(candidate => {
-    const side = visibleSide(table, topCard(candidate));
-    // A scheme is printed sideways, so a quarter turn stands it upright.
-    const sideways = (side !== null && isLandscapeType(side.type)) !== (candidate.rotation % 180 !== 0);
-    return Math.abs(candidate.x - x) < (sideways ? CARD_HEIGHT : CARD_WIDTH) / 2
-      && Math.abs(candidate.y - y) < (sideways ? CARD_WIDTH : CARD_HEIGHT) / 2;
+/**
+ * Where a counter put down at a point belongs: on the top card there, or loose
+ * on the table. A status card also joins the card it was put just below.
+ */
+const landingPlace = (table: Table, kind: CounterKind, x: number, y: number): Pick<Counter, 'x' | 'y' | 'stackId'> => {
+  const under = (below: number) => [...table.stacks].reverse().find(candidate => {
+    const half = halfSize(table, candidate);
+    return Math.abs(x - candidate.x) < half.x && y > candidate.y - half.y && y < candidate.y + half.y + below;
   });
+  const stack = under(0) ?? (kind === 'status' ? under(STATUS_HEIGHT) : undefined);
   return stack ? { stackId: stack.id, x: x - stack.x, y: y - stack.y } : { x, y };
 };
 
 /** The nearest grid slot to a point that no stack occupies. */
-const freeSpot = (stacks: Stack[], x: number, y: number): { x: number; y: number } => {
+export const freeSpot = (stacks: Stack[], x: number, y: number): { x: number; y: number } => {
   let best = { x, y };
   let bestDistance = Infinity;
   for (let row = -8; row <= 8; row += 1) {
@@ -294,7 +330,7 @@ const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
   if (to.kind === 'hand' && !table.hands[to.hand]) return table;
   if (to.kind === 'stack' && !table.stacks.some(({ id }) => id === to.stackId)) return table;
 
-  const all = new Map([...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat()].map(card => [card.id, card]));
+  const all = new Map([...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat(), ...table.trash].map(card => [card.id, card]));
   const moving = Array.from(new Set(cardIds)).flatMap(id => all.get(id) ?? []);
   if (moving.length === 0) return table;
 
@@ -304,6 +340,7 @@ const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
     ...table,
     stacks: table.stacks.map(stack => (stack.cards.every(stays) ? stack : { ...stack, cards: stack.cards.filter(stays) })),
     hands: table.hands.map(hand => (hand.every(stays) ? hand : hand.filter(stays))),
+    trash: table.trash.filter(stays),
   };
 
   switch (to.kind) {
@@ -332,12 +369,30 @@ const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
       return {
         ...without,
         nextId: without.nextId + 1,
-        stacks: [...without.stacks, { id: `s${without.nextId}`, x: to.x, y: to.y, rotation: 0, cards: cards.reverse() }],
+        stacks: [...without.stacks, { id: `s${without.nextId}`, x: to.x, y: to.y, rotation: to.rotation ?? 0, cards: cards.reverse() }],
       };
     }
     case 'discard':
       return discardCards(without, moving);
+    case 'trash': {
+      // What lay on a card that is out of the game goes with it. A pile that still has cards keeps its counters.
+      const emptied = new Set(without.stacks.filter(stack => stack.cards.length === 0).map(stack => stack.id));
+      return {
+        ...without,
+        counters: without.counters.filter(({ stackId }) => !stackId || !emptied.has(stackId)),
+        trash: [...without.trash, ...moving.reverse()],
+      };
+    }
   }
+};
+
+/** The pile an action shuffles, for showing it, or `null`. A single card has no order to change. */
+export const shuffledPile = (table: Table, action: Action): string | null => {
+  if (action.type === 'shuffle') return (table.stacks.find(({ id }) => id === action.stackId)?.cards.length ?? 0) > 1 ? action.stackId : null;
+  if (action.type !== 'reshuffle') return null;
+  const discard = findPile(table, action.owner, 'discard');
+  // Without a deck, the discard pile itself becomes the deck.
+  return discard ? (findPile(table, action.owner, 'deck') ?? discard).id : null;
 };
 
 const reduce = (table: Table, action: Action): Table => {
@@ -381,7 +436,7 @@ const reduce = (table: Table, action: Action): Table => {
 
     case 'rotate':
       return updateStacks(table, action.stackIds, stack =>
-        ({ ...stack, rotation: ((stack.rotation + action.by + 360) % 360) as Rotation }));
+        ({ ...stack, rotation: turned(stack.rotation, action.by) }));
 
     case 'flip':
       // Turning a pile over also reverses it, as with real cards.
@@ -431,13 +486,6 @@ const reduce = (table: Table, action: Action): Table => {
         ...stack, role: undefined, cards: stack.cards.map(card => ({ ...card, owner: action.owner })),
       }));
 
-    case 'remove':
-      return {
-        ...table,
-        stacks: table.stacks.filter(({ id }) => !action.stackIds.includes(id)),
-        counters: table.counters.filter(({ stackId }) => !stackId || !action.stackIds.includes(stackId)),
-      };
-
     case 'clear':
       return EMPTY_TABLE;
 
@@ -445,12 +493,17 @@ const reduce = (table: Table, action: Action): Table => {
       return table.hands.length < MAX_HANDS ? { ...table, hands: [...table.hands, []] } : table;
 
     case 'removeHand':
-      return canRemoveHand(table) ? { ...table, hands: table.hands.slice(0, -1) } : table;
+      return canRemoveHand(table) ? {
+        ...table,
+        hands: table.hands.slice(0, -1),
+        // Its trashed cards need an owner who is still there when they come back.
+        trash: table.trash.map(card => (card.owner === table.hands.length - 1 ? { ...card, owner: 0 } : card)),
+      } : table;
 
     case 'addCounter': {
       const { label, value, x, y, stackId } = action;
       const onto = table.stacks.find(({ id }) => id === stackId);
-      const place = onto ? { stackId, x: x - onto.x, y: y - onto.y } : landingPlace(table, x, y);
+      const place = onto ? { stackId, x: x - onto.x, y: y - onto.y } : landingPlace(table, counterKind({ label, value }), x, y);
       const counter: Counter = { id: `k${table.nextId}`, label, value, ...place };
       return { ...table, nextId: table.nextId + 1, counters: [...table.counters, counter] };
     }
@@ -466,7 +519,9 @@ const reduce = (table: Table, action: Action): Table => {
 
     case 'moveCounter': {
       const { counterId, x, y } = action;
-      const place = landingPlace(table, x, y);
+      const moved = table.counters.find(({ id }) => id === counterId);
+      if (!moved) return table;
+      const place = landingPlace(table, counterKind(moved), x, y);
       return {
         ...table,
         counters: table.counters.map(counter =>
@@ -552,12 +607,13 @@ const isFace = (face: unknown) => isObject(face) && isSide(face.front) && (face.
 const isRole = (role: unknown) => role === undefined
   || (isObject(role) && (role.kind === 'deck' || role.kind === 'discard') && isOwner(role.owner));
 
-/** Reads a table the browser stored, or `null` when it cannot be trusted. */
+/** Reads a table the browser stored, or `null` when it cannot be trusted. One saved before there was a trash has an empty one. */
 export const parseTable = (value: unknown): Table | null => {
   if (!isObject(value) || value.version !== 1) return null;
-  const { faces, stacks, counters, hands, nextId, activeHand } = value;
+  const { faces, stacks, counters, hands, nextId, activeHand, trash = [] } = value;
   if (!isObject(faces) || !Object.values(faces).every(isFace)) return null;
   if (!Array.isArray(stacks) || !Array.isArray(counters) || !Array.isArray(hands) || !hands.every(Array.isArray)) return null;
+  if (!Array.isArray(trash)) return null;
   if (hands.length < 1 || hands.length > MAX_HANDS || !Number.isInteger(nextId)) return null;
   if (!Number.isInteger(activeHand) || !hands[activeHand as number]) return null;
 
@@ -569,9 +625,9 @@ export const parseTable = (value: unknown): Table | null => {
   const isCounter = (counter: unknown) => isObject(counter) && isText(counter.id) && isText(counter.label)
     && isPosition(counter) && (counter.value === null || Number.isFinite(counter.value))
     && (counter.stackId === undefined || isText(counter.stackId));
-  if (!stacks.every(isStack) || !counters.every(isCounter) || !hands.flat().every(isCard)) return null;
+  if (!stacks.every(isStack) || !counters.every(isCounter) || ![...hands.flat(), ...trash].every(isCard)) return null;
 
-  const table = value as unknown as Table;
-  const ids = [...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat()].map(card => card.id);
+  const table = { ...value, trash } as unknown as Table;
+  const ids = [...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat(), ...table.trash].map(card => card.id);
   return new Set(ids).size === ids.length ? table : null;
 };

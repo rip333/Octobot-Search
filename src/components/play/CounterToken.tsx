@@ -1,17 +1,70 @@
 import React from 'react';
-import { CounterKind } from '@/play/table';
+import type { StaticImageData } from 'next/image';
+import { Counter, CounterKind, counterKind } from '@/play/table';
+import confused from './status/confused.webp';
+import stunned from './status/stunned.webp';
+import tough from './status/tough.webp';
+import acceleration from './tokens/acceleration.webp';
+import allPurpose from './tokens/all-purpose.webp';
+import damage from './tokens/damage.webp';
+import { NUMERALS } from './tokens/numerals';
+import threat from './tokens/threat.webp';
 import styles from './PlayArea.module.css';
 
-/** A counter's shape: circle for damage, triangle for threat, square for all purpose. Its name belongs to the parent. */
-const CounterToken: React.FC<{ kind: CounterKind; value?: number }> = ({ kind, value }) => (
-  <svg className={styles.token} data-shape={kind} viewBox="0 0 48 48" aria-hidden="true">
-    {kind === 'damage' && <circle cx="24" cy="24" r="21" />}
-    {kind === 'threat' && <path d="M24 4 45 43H3Z" />}
-    {kind === 'general' && <rect x="5" y="5" width="38" height="38" rx="3" />}
-    {value !== undefined && (
-      <text x="24" y={kind === 'threat' ? 31 : 24} fontSize={kind === 'threat' && value > 99 ? 15 : 20}>{value}</text>
-    )}
-  </svg>
-);
+interface TokenArt {
+  image: StaticImageData;
+  /** How the template prints its number, in hundredths of the token. */
+  number: {
+    centerY: number;
+    /** Numeral height for one, two and three digits, and the widest the number may be. */
+    heights: readonly [number, number, number];
+    maxWidth: number;
+    /** The outermost outline, where the template has one. */
+    edge?: string;
+    outline: string;
+  };
+}
+
+const TOKENS: Record<Exclude<CounterKind, 'acceleration' | 'status'>, TokenArt> = {
+  damage: { image: damage, number: { centerY: 50, heights: [62, 50, 38], maxWidth: 74, edge: '#d32a25', outline: '#000000' } },
+  threat: { image: threat, number: { centerY: 64, heights: [48, 38, 29], maxWidth: 56, outline: '#000000' } },
+  general: { image: allPurpose, number: { centerY: 50, heights: [62, 50, 38], maxWidth: 74, edge: '#cdf3fb', outline: '#15174a' } },
+};
+const STATUS_ART: Record<string, StaticImageData> = { Stunned: stunned, Confused: confused, Tough: tough };
+/** Between two numerals, in numeral units. The printed ones nearly touch. */
+const GAP = -2;
+
+const TokenNumber: React.FC<{ value: number; art: TokenArt['number'] }> = ({ value, art }) => {
+  const digits = Array.from(String(value), digit => NUMERALS[Number(digit)]);
+  const width = digits.reduce((sum, digit) => sum + digit.width + GAP, -GAP);
+  const scale = Math.min(art.heights[Math.min(digits.length, 3) - 1] / 100, art.maxWidth / width);
+  const shapes = digits.map(({ path }, index) => (
+    <path key={index} d={path} transform={`translate(${digits.slice(0, index).reduce((sum, digit) => sum + digit.width + GAP, 0)} 0)`} />
+  ));
+  return (
+    <g transform={`translate(${50 - (width * scale) / 2} ${art.centerY - 50 * scale}) scale(${scale})`} strokeLinejoin="round">
+      {art.edge && <g transform="translate(2 3)" fill={art.edge} stroke={art.edge} strokeWidth={30}>{shapes}</g>}
+      <g transform="translate(2 3)" fill={art.outline} stroke={art.outline} strokeWidth={24}>{shapes}</g>
+      <g fill="#ffffff">{shapes}</g>
+    </g>
+  );
+};
+
+/** A counter drawn as the real thing, with its live number if it has one. Its name belongs to the parent. */
+const CounterToken: React.FC<Pick<Counter, 'label' | 'value'>> = ({ label, value }) => {
+  const kind = counterKind({ label, value });
+  if (kind === 'status' || kind === 'acceleration') {
+    const art = kind === 'status' ? STATUS_ART[label] : acceleration;
+    // eslint-disable-next-line @next/next/no-img-element -- small fixed art inside a transformed layer.
+    return <img className={styles.token} data-token={kind} src={art.src} alt="" draggable={false} />;
+  }
+  const { image, number } = TOKENS[kind];
+  return (
+    <svg className={styles.token} data-token={kind} viewBox="0 0 100 100" aria-hidden="true">
+      <image href={image.src} width="100" height="100" />
+      {value !== null && <TokenNumber value={value} art={number} />}
+    </svg>
+  );
+};
 
 export default CounterToken;
