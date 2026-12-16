@@ -45,7 +45,7 @@ const Page: React.FC<PageProps> = ({ cards, cerebroQuery, detailsEnabled }) => {
   return (
     <div>
       <PageMeta
-        title={place?.group ? place.title : 'Browse cards'}
+        title={place?.total ? place.title : 'Browse cards'}
         description={`${cards.length} cards in this collection.`}
       />
       <div className={sharedStyles.masthead}>
