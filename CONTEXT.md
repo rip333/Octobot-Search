@@ -59,7 +59,7 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - `src/utils/recentCards.ts` — the last ten cards opened, kept in this browser only.
 - Links to collections set `prefetch={false}`. The homepage has hundreds, and each prefetch can cost a Cerebro query.
 - `src/components/play/useTableView.ts` — the play table's zoom, pan and fit. `PlayArea` keeps pointer and keyboard handling.
-- `docs/archive/` — finished plans and audits, kept for their history. Not current truth.
+- `docs/archive/` — finished audits, kept for their history. Not current truth. Finished plans live in the portfolio vault, `obsidian/Octobot/Plans/`.
 - `e2e/` — Playwright checks jsdom cannot do, run offline against fixtures with `npm run test:e2e`.
 - `src/merlin-adapter.ts` — maps `MerlinCard`/`MerlinPack` onto the shared `Card`/`CardSet` shapes.
 - `scripts/` — local automation; see `scripts/README.md`.

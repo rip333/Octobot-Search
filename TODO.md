@@ -587,4 +587,4 @@ owner: importing an exported deck into the simulator, which needs a login. See t
 
 ## Queued initiative - Encounter builder
 
-**Status:** Implemented and verified, 2026-12-16. Merged to `main` and live, 2026-12-16 (PR 10). See `docs/archive/ENCOUNTER_BUILDER_PLAN.md`.
+**Status:** Implemented and verified, 2026-12-16. Merged to `main` and live, 2026-12-16 (PR 10). The plan is in the portfolio vault: `obsidian/Octobot/Plans/Search Encounter Builder Plan.md`.
