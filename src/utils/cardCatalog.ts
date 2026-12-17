@@ -1,4 +1,5 @@
 import raw from '@/data/card-catalog.json';
+import { IDENTITY_TYPES } from './cardVocabulary';
 import { normalizeSearchText } from './searchText';
 
 /**
@@ -105,8 +106,6 @@ export interface Hero {
   extraDeck: CatalogCard[];
 }
 
-const IDENTITY_TYPES = new Set(['Hero', 'Alter-Ego']);
-
 export const HEROES: readonly Hero[] = Array.from(
   new Set(CARDS.filter(card => card.type === 'Hero').map(card => card.set as string)),
 ).map(id => {
@@ -127,10 +126,14 @@ export const HEROES: readonly Hero[] = Array.from(
 
 export const heroById = (id: string): Hero | null => HEROES.find(hero => hero.id === id) ?? null;
 
+/** Each card's name as decklist lookups compare it, worked out once: a decklist looks up every line. */
+const NAME_KEYS = new Map(CARDS.map(card => [card, normalizeSearchText(card.name)]));
+const nameKey = (card: CatalogCard): string => NAME_KEYS.get(card) ?? normalizeSearchText(card.name);
+
 const BY_NAME = new Map<string, CatalogCard[]>();
 for (const card of CARDS) {
   if (card.reprintOf) continue;
-  const key = normalizeSearchText(card.name);
+  const key = nameKey(card);
   BY_NAME.set(key, [...(BY_NAME.get(key) ?? []), card]);
 }
 
@@ -145,7 +148,7 @@ export const heroInPack = (name: string, pack: string): Hero | null => {
   const codes = PACKS.get(normalizeSearchText(pack)) ?? [];
   const key = normalizeSearchText(name);
   return HEROES.find(hero => hero.setAside.some(card => card.type === 'Hero'
-    && normalizeSearchText(card.name) === key && codes.includes(card.id.slice(0, 2)))) ?? null;
+    && nameKey(card) === key && codes.includes(card.id.slice(0, 2)))) ?? null;
 };
 
 /**
@@ -157,7 +160,7 @@ export const catalogCardsInPack = (name: string, pack: string): CatalogCard[] | 
   const codes = PACKS.get(normalizeSearchText(pack));
   if (!codes) return null;
   const key = normalizeSearchText(name);
-  const found = CARDS.filter(card => codes.includes(card.id.slice(0, 2)) && normalizeSearchText(card.name) === key
+  const found = CARDS.filter(card => nameKey(card) === key && codes.includes(card.id.slice(0, 2))
     && !IDENTITY_TYPES.has(card.type) && card.aspect !== 'Encounter');
   // Punctuation is all that separates two of Groot's cards.
   const exact = found.filter(card => card.name === name);

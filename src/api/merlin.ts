@@ -2,10 +2,10 @@ import { MerlinCard } from '@/models/MerlinCard';
 import { MerlinPack } from '@/models/MerlinPack';
 import { requestJson } from './http';
 import {
-  UpstreamDataError,
-  isRecord,
+  UnknownRecord,
   optionalNumber,
   optionalStringValue,
+  parseEach,
   parseUpstreamList,
   requiredString,
 } from './parse';
@@ -30,71 +30,45 @@ const nullableNumber = (value: unknown): number | null => {
   return parsed === undefined ? null : parsed;
 };
 
-const parseMerlinCard = (value: unknown, index: number): MerlinCard => {
-  if (!isRecord(value)) throw new UpstreamDataError(`Card at index ${index} is not an object.`);
+const parseMerlinCard = (value: UnknownRecord): MerlinCard => ({
+  code: requiredString(value.code, 'code'),
+  name: requiredString(value.name, 'name'),
+  real_name: optionalStringValue(value.real_name),
+  type_name: requiredString(value.type_name, 'type_name'),
+  faction_name: requiredString(value.faction_name, 'faction_name'),
+  real_traits: optionalStringValue(value.real_traits),
+  real_text: optionalStringValue(value.real_text),
+  text: optionalStringValue(value.text),
+  cost: nullableNumber(value.cost),
+  health: nullableNumber(value.health),
+  attack: nullableNumber(value.attack),
+  thwart: nullableNumber(value.thwart),
+  is_unique: value.is_unique === true,
+  status: requiredString(value.status, 'status'),
+  creator: optionalStringValue(value.creator),
+  imagesrc: optionalStringValue(value.imagesrc) ?? null,
+  backimagesrc: optionalStringValue(value.backimagesrc) ?? null,
+  double_sided: value.double_sided === true,
+  pack_code: requiredString(value.pack_code, 'pack_code'),
+  position: nullableNumber(value.position),
+  card_set_code: optionalStringValue(value.card_set_code),
+  flavor: optionalStringValue(value.flavor) ?? null,
+  quantity: nullableNumber(value.quantity),
+});
 
-  try {
-    return {
-      code: requiredString(value.code, 'code'),
-      name: requiredString(value.name, 'name'),
-      real_name: optionalStringValue(value.real_name),
-      type_name: requiredString(value.type_name, 'type_name'),
-      faction_name: requiredString(value.faction_name, 'faction_name'),
-      real_traits: optionalStringValue(value.real_traits),
-      real_text: optionalStringValue(value.real_text),
-      text: optionalStringValue(value.text),
-      cost: nullableNumber(value.cost),
-      health: nullableNumber(value.health),
-      attack: nullableNumber(value.attack),
-      thwart: nullableNumber(value.thwart),
-      is_unique: value.is_unique === true,
-      status: requiredString(value.status, 'status'),
-      creator: optionalStringValue(value.creator),
-      imagesrc: optionalStringValue(value.imagesrc) ?? null,
-      backimagesrc: optionalStringValue(value.backimagesrc) ?? null,
-      double_sided: value.double_sided === true,
-      pack_code: requiredString(value.pack_code, 'pack_code'),
-      position: nullableNumber(value.position),
-      card_set_code: optionalStringValue(value.card_set_code),
-      flavor: optionalStringValue(value.flavor) ?? null,
-      quantity: nullableNumber(value.quantity),
-    };
-  } catch (error) {
-    if (error instanceof UpstreamDataError) {
-      throw new UpstreamDataError(`Card at index ${index}: ${error.message}`);
-    }
-    throw error;
-  }
-};
+export const parseMerlinCards = (value: unknown): MerlinCard[] =>
+  parseEach(value, { item: 'Card', source: 'Merlin' }, parseMerlinCard);
 
-export const parseMerlinCards = (value: unknown): MerlinCard[] => {
-  if (!Array.isArray(value)) throw new UpstreamDataError('Expected a card array from Merlin.');
-  return value.map(parseMerlinCard);
-};
+const parseMerlinPack = (value: UnknownRecord): MerlinPack => ({
+  code: requiredString(value.code, 'code'),
+  name: requiredString(value.name, 'name'),
+  status: requiredString(value.status, 'status'),
+  pack_type: requiredString(value.pack_type, 'pack_type'),
+  pack_type_name: optionalStringValue(value.pack_type_name),
+});
 
-const parseMerlinPack = (value: unknown, index: number): MerlinPack => {
-  if (!isRecord(value)) throw new UpstreamDataError(`Pack at index ${index} is not an object.`);
-
-  try {
-    return {
-      code: requiredString(value.code, 'code'),
-      name: requiredString(value.name, 'name'),
-      status: requiredString(value.status, 'status'),
-      pack_type: requiredString(value.pack_type, 'pack_type'),
-      pack_type_name: optionalStringValue(value.pack_type_name),
-    };
-  } catch (error) {
-    if (error instanceof UpstreamDataError) {
-      throw new UpstreamDataError(`Pack at index ${index}: ${error.message}`);
-    }
-    throw error;
-  }
-};
-
-export const parseMerlinPacks = (value: unknown): MerlinPack[] => {
-  if (!Array.isArray(value)) throw new UpstreamDataError('Expected a pack array from Merlin.');
-  return value.map(parseMerlinPack);
-};
+export const parseMerlinPacks = (value: unknown): MerlinPack[] =>
+  parseEach(value, { item: 'Pack', source: 'Merlin' }, parseMerlinPack);
 
 export const fetchMerlinCards = async (packCode: string): Promise<UpstreamResult<MerlinCard[]>> => {
   const endpoint = 'merlin/cards';

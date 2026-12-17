@@ -1,5 +1,6 @@
 import importData from '@/data/marvelcdb-import.json';
 import { CatalogCard, Hero, heroById } from '@/utils/cardCatalog';
+import { IDENTITY_TYPES } from '@/utils/cardVocabulary';
 import { Deck, DeckEntry, deckEntries } from './deck';
 
 /**
@@ -21,7 +22,7 @@ const withPack = ({ id, name }: CatalogCard) => `${name} (${PACK_BY_PREFIX[id.sl
 
 /** MarvelCDB lists a hero's permanents with the deck, though they start in play. */
 const heroEntries = (hero: Hero): DeckEntry[] =>
-  [...hero.kit, ...hero.setAside.filter(card => !['Hero', 'Alter-Ego'].includes(card.type) && card.aspect !== 'Encounter')]
+  [...hero.kit, ...hero.setAside.filter(card => !IDENTITY_TYPES.has(card.type) && card.aspect !== 'Encounter')]
     .map(card => ({ card, copies: card.copies }));
 
 export const formatMarvelCdbText = (deck: Deck): MarvelCdbText => {

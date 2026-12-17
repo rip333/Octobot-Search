@@ -4,9 +4,11 @@ import { CardSet } from '@/models/CardSet';
 import { requestJson } from './http';
 import {
   UpstreamDataError,
+  UnknownRecord,
   isRecord,
   optionalNumber,
   optionalStringValue,
+  parseEach,
   parseUpstreamList,
   requiredString,
   stringValue,
@@ -85,55 +87,29 @@ const idList = (value: unknown): string[] | undefined => {
   return ids.length > 0 ? ids : undefined;
 };
 
-const parseSet = (value: unknown, index: number): CardSet => {
-  if (!isRecord(value)) throw new CerebroResponseError(`Set at index ${index} is not an object.`);
-
-  try {
-    return withoutUndefined({
-      Id: requiredString(value.Id, 'Id'),
-      Name: requiredString(value.Name, 'Name'),
-      Type: stringValue(value.Type),
-      Requires: idList(value.Requires),
-      Recommends: idList(value.Recommends),
-      Modulars: optionalNumber(value.Modulars),
-    });
-  } catch (error) {
-    if (error instanceof UpstreamDataError) {
-      throw new CerebroResponseError(`Set at index ${index}: ${error.message}`);
-    }
-    throw error;
-  }
-};
+const parseSet = (value: UnknownRecord): CardSet => withoutUndefined({
+  Id: requiredString(value.Id, 'Id'),
+  Name: requiredString(value.Name, 'Name'),
+  Type: stringValue(value.Type),
+  Requires: idList(value.Requires),
+  Recommends: idList(value.Recommends),
+  Modulars: optionalNumber(value.Modulars),
+});
 
 /** Cerebro reports `Official` on sets; the browse UI needs the flag only to split the two views. */
 const isOfficialSet = (value: unknown): boolean => isRecord(value) && value.Official === true;
 
-export const parseCerebroSets = (value: unknown): CardSet[] => {
-  if (!Array.isArray(value)) throw new CerebroResponseError('Expected a set array from Cerebro.');
-  return value.map(parseSet);
-};
+export const parseCerebroSets = (value: unknown): CardSet[] =>
+  parseEach(value, { item: 'Set', source: 'Cerebro' }, parseSet, CerebroResponseError);
 
-const parsePack = (value: unknown, index: number): CardPack => {
-  if (!isRecord(value)) throw new CerebroResponseError(`Pack at index ${index} is not an object.`);
+const parsePack = (value: UnknownRecord): CardPack => ({
+  Id: requiredString(value.Id, 'Id'),
+  Name: requiredString(value.Name, 'Name'),
+  Number: stringValue(value.Number),
+});
 
-  try {
-    return {
-      Id: requiredString(value.Id, 'Id'),
-      Name: requiredString(value.Name, 'Name'),
-      Number: stringValue(value.Number),
-    };
-  } catch (error) {
-    if (error instanceof UpstreamDataError) {
-      throw new CerebroResponseError(`Pack at index ${index}: ${error.message}`);
-    }
-    throw error;
-  }
-};
-
-export const parseCerebroPacks = (value: unknown): CardPack[] => {
-  if (!Array.isArray(value)) throw new CerebroResponseError('Expected a pack array from Cerebro.');
-  return value.map(parsePack);
-};
+export const parseCerebroPacks = (value: unknown): CardPack[] =>
+  parseEach(value, { item: 'Pack', source: 'Cerebro' }, parsePack, CerebroResponseError);
 
 /**
  * Runs one serialized Cerebro query. Build `serializedQuery` with

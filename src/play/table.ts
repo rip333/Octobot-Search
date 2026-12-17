@@ -1,4 +1,5 @@
 import { isLandscapeType } from '@/utils/cardImage';
+import { IDENTITY_TYPES, MAIN_SCHEME, VILLAIN_TYPES } from '@/utils/cardVocabulary';
 
 /**
  * The play area's whole state and every way it can change.
@@ -130,6 +131,28 @@ export const turned = (rotation: Rotation, by: 90 | -90): Rotation => ((rotation
 
 export const topCard = (stack: Stack): CardInstance => stack.cards[stack.cards.length - 1];
 
+export const stackById = (table: Table, id: string | undefined): Stack | undefined =>
+  table.stacks.find(stack => stack.id === id);
+
+/** Cards on the table and in hands: everything still in the game. */
+export const cardsInPlay = (table: Table): CardInstance[] => [...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat()];
+
+/** Every card that exists, the trash included. */
+export const allCards = (table: Table): CardInstance[] => [...cardsInPlay(table), ...table.trash];
+
+/** The ID the next stack, card or counter will get. */
+export const nextStackId = (table: Table): string => `s${table.nextId}`;
+
+/** Whether a drag takes the top card off this stack. The last card of a deck or discard pile leaves as a plain card, not as the deck. */
+export const canTakeTop = (stack: Stack): boolean => stack.cards.length > 1 || stack.role !== undefined;
+
+/** Adds a stack under the next ID. */
+const withNewStack = (table: Table, stack: Omit<Stack, 'id'>): Table => ({
+  ...table,
+  nextId: table.nextId + 1,
+  stacks: [...table.stacks, { id: nextStackId(table), ...stack }],
+});
+
 export const findPile = (table: Table, owner: Owner, kind: Role): Stack | undefined =>
   table.stacks.find(stack => stack.role?.kind === kind && stack.role.owner === owner);
 
@@ -154,14 +177,14 @@ export const canChangeForm = (table: Table, stack: Stack): boolean =>
 
 export type CardBack = 'player' | 'encounter' | 'villain';
 
-const VILLAIN_TYPES = new Set(['Villain', 'Leader', 'Main Scheme']);
+const VILLAIN_BACK_TYPES = new Set([...VILLAIN_TYPES, MAIN_SCHEME]);
 const ENCOUNTER_TYPES = new Set(['Minion', 'Treachery', 'Attachment', 'Environment', 'Side Scheme', 'Obligation']);
-const PLAYER_TYPES = new Set(['Hero', 'Alter-Ego', 'Ally', 'Event', 'Support', 'Upgrade', 'Resource', 'Player Side Scheme']);
+const PLAYER_TYPES = new Set([...IDENTITY_TYPES, 'Ally', 'Event', 'Support', 'Upgrade', 'Resource', 'Player Side Scheme']);
 
 /** The printed back, from the card's type, so it stays the same whoever the card belongs to. */
 export const cardBack = (table: Table, card: CardInstance): CardBack => {
   const { type } = table.faces[card.code].front;
-  if (VILLAIN_TYPES.has(type)) return 'villain';
+  if (VILLAIN_BACK_TYPES.has(type)) return 'villain';
   if (ENCOUNTER_TYPES.has(type) || type.startsWith('Evidence')) return 'encounter';
   if (PLAYER_TYPES.has(type)) return 'player';
   // A type only a community set uses.
@@ -206,7 +229,7 @@ export const halfSize = (table: Table, stack: Stack): { x: number; y: number } =
  * worked out here and not stored, so it follows every turn and removal.
  */
 export const counterPosition = (table: Table, counter: Counter): { x: number; y: number } => {
-  const stack = counter.stackId && table.stacks.find(({ id }) => id === counter.stackId);
+  const stack = counter.stackId ? stackById(table, counter.stackId) : undefined;
   if (stack && counterKind(counter) === 'status') {
     const place = table.counters.filter(other => other.stackId === stack.id && counterKind(other) === 'status').indexOf(counter);
     return { x: stack.x, y: stack.y + halfSize(table, stack).y + STATUS_HEIGHT / 2 + place * STATUS_STEP };
@@ -328,7 +351,7 @@ const toFront = (table: Table, ids: string[]): Table => ({
 
 /** Puts `movingIds` on top of `targetId`, carrying their counters along. */
 const mergeInto = (table: Table, targetId: string, movingIds: string[]): Table => {
-  const target = table.stacks.find(({ id }) => id === targetId);
+  const target = stackById(table, targetId);
   const moving = table.stacks.filter(({ id }) => movingIds.includes(id) && id !== targetId);
   if (!target || moving.length === 0) return table;
 
@@ -383,13 +406,7 @@ const discardCards = (table: Table, cards: CardInstance[]): Table => {
     }
     const deck = findPile(next, card.owner, 'deck');
     const spot = freeSpot(next.stacks, deck ? deck.x + SLOT_WIDTH : 0, deck ? deck.y : 0);
-    next = {
-      ...next,
-      nextId: next.nextId + 1,
-      stacks: [...next.stacks, {
-        id: `s${next.nextId}`, ...spot, rotation: 0, cards: [shown], role: { kind: 'discard', owner: card.owner },
-      }],
-    };
+    next = withNewStack(next, { ...spot, rotation: 0, cards: [shown], role: { kind: 'discard', owner: card.owner } });
   }
   return next;
 };
@@ -397,9 +414,9 @@ const discardCards = (table: Table, cards: CardInstance[]): Table => {
 /** Takes cards from wherever they are, then puts them in one place, in the order given. */
 const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
   if (to.kind === 'hand' && !table.hands[to.hand]) return table;
-  if (to.kind === 'stack' && !table.stacks.some(({ id }) => id === to.stackId)) return table;
+  if (to.kind === 'stack' && !stackById(table, to.stackId)) return table;
 
-  const all = new Map([...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat(), ...table.trash].map(card => [card.id, card]));
+  const all = new Map(allCards(table).map(card => [card.id, card]));
   const moving = Array.from(new Set(cardIds)).flatMap(id => all.get(id) ?? []).map(closed);
   if (moving.length === 0) return table;
 
@@ -423,7 +440,7 @@ const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
       };
     }
     case 'stack': {
-      const target = table.stacks.find(({ id }) => id === to.stackId) as Stack;
+      const target = stackById(table, to.stackId) as Stack;
       const { faceUp } = topCard(target);
       const added = moving.map(card => ({ ...card, faceUp }));
       // The first card named ends up nearest the chosen end.
@@ -435,11 +452,7 @@ const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
     case 'table': {
       const { faceUp } = to;
       const cards = faceUp === undefined ? moving : moving.map(card => ({ ...card, faceUp }));
-      return {
-        ...without,
-        nextId: without.nextId + 1,
-        stacks: [...without.stacks, { id: `s${without.nextId}`, x: to.x, y: to.y, rotation: to.rotation ?? 0, cards: cards.reverse() }],
-      };
+      return withNewStack(without, { x: to.x, y: to.y, rotation: to.rotation ?? 0, cards: cards.reverse() });
     }
     case 'discard':
       return discardCards(without, moving);
@@ -457,7 +470,7 @@ const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
 
 /** The pile an action shuffles, for showing it, or `null`. A single card has no order to change. */
 export const shuffledPile = (table: Table, action: Action): string | null => {
-  if (action.type === 'shuffle') return (table.stacks.find(({ id }) => id === action.stackId)?.cards.length ?? 0) > 1 ? action.stackId : null;
+  if (action.type === 'shuffle') return (stackById(table, action.stackId)?.cards.length ?? 0) > 1 ? action.stackId : null;
   if (action.type !== 'reshuffle') return null;
   const discard = findPile(table, action.owner, 'discard');
   // Without a deck, the discard pile itself becomes the deck.
@@ -472,7 +485,7 @@ const reduce = (table: Table, action: Action): Table => {
     case 'drop': {
       const moved = toFront(updateStacks(table, action.stackIds, stack =>
         ({ ...stack, x: stack.x + action.dx, y: stack.y + action.dy })), action.stackIds);
-      const dropped = moved.stacks.find(({ id }) => id === action.stackIds[0]);
+      const dropped = stackById(moved, action.stackIds[0]);
       if (!dropped || action.stackIds.length !== 1) return moved;
 
       const distance = (stack: Stack) => Math.hypot(stack.x - dropped.x, stack.y - dropped.y);
@@ -483,17 +496,13 @@ const reduce = (table: Table, action: Action): Table => {
     }
 
     case 'takeTop': {
-      const stack = table.stacks.find(({ id }) => id === action.stackId);
-      // The last card of a deck or discard pile leaves as a plain card, not as the deck.
-      if (!stack || (stack.cards.length < 2 && !stack.role)) return table;
-      const id = `s${table.nextId}`;
+      const stack = stackById(table, action.stackId);
+      if (!stack || !canTakeTop(stack)) return table;
+      const id = nextStackId(table);
+      const taken = withNewStack(updateStacks(table, [stack.id], () => ({ ...stack, cards: stack.cards.slice(0, -1) })),
+        { x: stack.x, y: stack.y, rotation: rotationOffPile(table, stack, topCard(stack)), cards: [topCard(stack)] });
       return {
-        ...table,
-        nextId: table.nextId + 1,
-        stacks: [
-          ...table.stacks.map(other => (other === stack ? { ...stack, cards: stack.cards.slice(0, -1) } : other)),
-          { id, x: stack.x, y: stack.y, rotation: rotationOffPile(table, stack, topCard(stack)), cards: [topCard(stack)] },
-        ],
+        ...taken,
         // Counters on a plain pile belong to its top card, as when spreading; on a deck, to the deck.
         counters: stack.role ? table.counters
           : table.counters.map(counter => (counter.stackId === stack.id ? { ...counter, stackId: id } : counter)),
@@ -522,7 +531,7 @@ const reduce = (table: Table, action: Action): Table => {
     }
 
     case 'showForm': {
-      const stack = table.stacks.find(({ id }) => id === action.stackId);
+      const stack = stackById(table, action.stackId);
       if (!stack || !canChangeForm(table, stack) || formOf(topCard(stack)) === action.form) return table;
       return toFront(updateStacks(table, [stack.id], () =>
         ({ ...stack, cards: [...stack.cards.slice(0, -1), inForm(topCard(stack), action.form)] })), [stack.id]);
@@ -537,19 +546,13 @@ const reduce = (table: Table, action: Action): Table => {
     }
 
     case 'spread': {
-      const stack = table.stacks.find(({ id }) => id === action.stackId);
+      const stack = stackById(table, action.stackId);
       if (!stack || stack.cards.length < 2) return table;
       // The top card keeps the stack's place and counters.
       let next = updateStacks(table, [stack.id], () =>
         ({ ...stack, rotation: rotationOffPile(table, stack, topCard(stack)), cards: [topCard(stack)], role: undefined }));
       for (const card of stack.cards.slice(0, -1).reverse()) {
-        next = {
-          ...next,
-          nextId: next.nextId + 1,
-          stacks: [...next.stacks, {
-            id: `s${next.nextId}`, ...freeSpot(next.stacks, stack.x, stack.y), rotation: rotationOffPile(table, stack, card), cards: [card],
-          }],
-        };
+        next = withNewStack(next, { ...freeSpot(next.stacks, stack.x, stack.y), rotation: rotationOffPile(table, stack, card), cards: [card] });
       }
       return next;
     }
@@ -588,7 +591,7 @@ const reduce = (table: Table, action: Action): Table => {
 
     case 'addCounter': {
       const { label, value, x, y, stackId } = action;
-      const onto = table.stacks.find(({ id }) => id === stackId);
+      const onto = stackById(table, stackId);
       const place = onto ? { stackId, x: x - onto.x, y: y - onto.y } : landingPlace(table, counterKind({ label, value }), x, y);
       const counter: Counter = { id: `k${table.nextId}`, label, value, ...place };
       const others = counterKind(counter) === 'first' ? table.counters.filter(other => counterKind(other) !== 'first') : table.counters;
@@ -624,8 +627,7 @@ const reduce = (table: Table, action: Action): Table => {
 /** Only the last hand can go, and only once it holds and owns nothing. */
 export const canRemoveHand = (table: Table): boolean => {
   const last = table.hands.length - 1;
-  return last > 0 && table.hands[last].length === 0
-    && ![...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat()].some(card => card.owner === last);
+  return last > 0 && table.hands[last].length === 0 && !cardsInPlay(table).some(card => card.owner === last);
 };
 
 export const applyAction = (table: Table, action: Action): Table => {
@@ -719,6 +721,9 @@ export const parseTable = (value: unknown): Table | null => {
   if (!stacks.every(isStack) || !counters.every(isCounter) || ![...hands.flat(), ...trash].every(isCard)) return null;
 
   const table = { ...value, trash } as unknown as Table;
-  const ids = [...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat(), ...table.trash].map(card => card.id);
-  return new Set(ids).size === ids.length ? table : null;
+  const ids = [...allCards(table), ...table.stacks, ...table.counters].map(({ id }) => id);
+  if (new Set(ids).size !== ids.length) return null;
+  // Cards, stacks and counters share one counter for new IDs. One behind an ID in use would hand it out twice.
+  const issued = ids.map(id => Number(/^[a-z](\d+)$/.exec(id)?.[1] ?? 0));
+  return { ...table, nextId: Math.max(table.nextId, ...issued.map(number => number + 1)) };
 };

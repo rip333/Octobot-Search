@@ -446,6 +446,22 @@ describe('a saved table', () => {
     expect(counterKind({ label: 'Acceleration', value: 3 })).toBe('general');
   });
 
+  it('refuses a table whose stacks or counters share an ID', () => {
+    const table = saved();
+    table.stacks.push({ ...table.stacks[0], cards: [{ ...table.stacks[0].cards[0], id: 'c999' }] });
+    expect(parseTable(table)).toBeNull();
+  });
+
+  it('moves the next ID past every ID in use, so a new stack never takes one', () => {
+    const table = saved();
+    // Saved with its next ID not yet moved past this counter's.
+    table.counters = [{ id: `k${table.nextId}`, label: 'Damage', value: 1, x: 0, y: 0 }];
+    const parsed = parseTable(table) as Table;
+    expect(parsed.nextId).toBe(table.nextId + 1);
+    const ids = applyAction(parsed, { type: 'addCounter', label: 'Damage', value: 1, x: 900, y: 900 }).counters.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('has an empty trash when saved before there was one', () => {
     const { trash, ...table } = saved();
     expect(trash).toEqual([]);

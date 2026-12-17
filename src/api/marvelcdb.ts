@@ -1,5 +1,5 @@
 import { requestJson } from './http';
-import { UpstreamDataError, isRecord, requiredString } from './parse';
+import { UpstreamDataError, isRecord, parseUpstream, requiredString } from './parse';
 import { UpstreamResult } from './result';
 
 const MARVELCDB_BASE_URL = 'https://marvelcdb.com/api/public';
@@ -41,14 +41,7 @@ export const fetchMarvelCdbDeck = async (
     retries: 2,
     emptyStatuses: [401, 403, 404],
   });
-  if (raw.status !== 'success') return raw;
   // An unknown or private deck is answered with 200 and no body.
-  if (!raw.data) return { status: 'empty' };
-  try {
-    return { status: 'success', data: parseMarvelCdbDeck(raw.data) };
-  } catch (error) {
-    const reason = error instanceof UpstreamDataError ? error.message : 'unparseable response';
-    console.error(`[upstream ${endpoint}] invalid payload: ${reason}`);
-    return { status: 'invalid', reason: `${endpoint}: ${reason}` };
-  }
+  if (raw.status === 'success' && !raw.data) return { status: 'empty' };
+  return parseUpstream(endpoint, raw, parseMarvelCdbDeck);
 };

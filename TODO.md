@@ -504,7 +504,7 @@ Rationale, dated vendor sources and owner guidance:
 
 ## Queued maintenance - measured performance audit
 
-**Status:** Audit completed 2026-12-15; results and the recommended follow-up are in `PERFORMANCE_AUDIT.md`.
+**Status:** Audit completed 2026-12-15; results and the recommended follow-up are in the portfolio vault: `obsidian/Octobot/Plans/Search Performance Audit 2026-12-15.md`.
 The owner requested this adapted audit after evaluating a generic pre-release performance checklist.
 Do not displace the current active slice or treat all checklist suggestions as required changes.
 
@@ -587,4 +587,4 @@ owner: importing an exported deck into the simulator, which needs a login. See t
 
 ## Queued initiative - Encounter builder
 
-**Status:** Implemented and verified, 2026-12-16. Merged to `main` and live, 2026-12-16 (PR 10). See `ENCOUNTER_BUILDER_PLAN.md`.
+**Status:** Implemented and verified, 2026-12-16. Merged to `main` and live, 2026-12-16 (PR 10). The plan is in the portfolio vault: `obsidian/Octobot/Plans/Search Encounter Builder Plan.md`.

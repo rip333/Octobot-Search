@@ -1,18 +1,20 @@
-import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { readStored, writeStored } from '@/utils/browserStorage';
 import {
-  ACCELERATION, Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Counter, Destination, FIRST_PLAYER, HEALTH, Rotation, STACK_DISTANCE, STATUS_CARDS, Stack, Table, cardBack,
-  counterKind, counterPosition,
-  halfSize, historyReducer, isArtTurned, openCounterSpot, parseTable, shuffledPile, stackSize, startHistory, startingValue, topCard, turned, visibleSide,
+  Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Counter, Destination, HEALTH, Rotation, STACK_DISTANCE, Stack, Table, canTakeTop, cardBack,
+  cardsInPlay, counterKind, counterPosition, historyReducer, isArtTurned, nextStackId, openCounterSpot, parseTable, shuffledPile, stackById,
+  stackSize, startHistory, startingValue, topCard, turned, visibleSide,
 } from '@/play/table';
-import { NEWEST_PACK } from '@/utils/cardCatalog';
 import ActionMenu, { MenuTarget, ownerLabel } from './ActionMenu';
 import AddCards from './AddCards';
 import CardView from './CardView';
+import ControlsHelp from './ControlsHelp';
+import CounterPalette from './CounterPalette';
 import CounterToken from './CounterToken';
 import HandTray from './HandTray';
 import PileDialog from './PileDialog';
 import { useFullScreen } from './useFullScreen';
+import { Point, View, useTableView } from './useTableView';
 import sharedStyles from '@/styles/Shared.module.css';
 import styles from './PlayArea.module.css';
 
@@ -28,12 +30,8 @@ const RIFFLE = { cards: 6, flight: 480, stagger: 45 };
 const RIFFLE_MS = RIFFLE.flight + RIFFLE.stagger * (RIFFLE.cards - 1);
 /** How long the still label stays, where motion is unwelcome. */
 const SHUFFLED_LABEL_MS = 1500;
-const ZOOM = { min: 0.2, max: 2 };
+/** How far an arrow key moves the chosen cards. */
 const NUDGE = 20;
-
-/** `x` and `y` are where the table's origin sits inside the surface, in pixels. */
-interface View { x: number; y: number; zoom: number }
-interface Point { x: number; y: number }
 
 type Drag = { start: Point; now: Point } & (
   /**
@@ -64,9 +62,16 @@ const TYPING_MS = 1500;
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const topFirst = (stack: Stack) => [...stack.cards].reverse().map(card => card.id);
-const clampZoom = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.closest('input, textarea, select, dialog, [role="dialog"]') !== null;
+
+type Marker = 'stack' | 'counter' | 'handCard' | 'handTab' | 'newCounter';
+const MARKER_ATTRIBUTE: Record<Marker, string> = {
+  stack: 'data-stack', counter: 'data-counter', handCard: 'data-hand-card', handTab: 'data-hand-tab', newCounter: 'data-new-counter',
+};
+/** The ID an element or its nearest marked ancestor carries, such as the stack it belongs to. */
+const markedId = (target: EventTarget | null | undefined, marker: Marker): string | undefined =>
+  (target instanceof Element ? target.closest<HTMLElement>(`[${MARKER_ATTRIBUTE[marker]}]`)?.dataset[marker] : undefined);
 
 const describeStack = (table: Table, stack: Stack): string => {
   const side = visibleSide(table, topCard(stack));
@@ -83,18 +88,15 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   const [history, dispatch] = useReducer(historyReducer, undefined, () => startHistory(saved.table ?? undefined));
   const table = history.present;
 
-  const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 0.8 });
   const [selected, setSelected] = useState<string[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [looking, setLooking] = useState<{ stackId: string | null; center: Point; cardIds: string[] } | null>(null);
   const [enlarged, setEnlarged] = useState<string | null>(null);
   const [canSave, setCanSave] = useState(true);
-  const [fitRequest, setFitRequest] = useState(0);
 
   const root = useRef<HTMLDivElement>(null);
   const fullScreen = useFullScreen(root);
-  const surface = useRef<HTMLDivElement>(null);
   /** What the pointer is over, for keyboard shortcuts. Never rendered. */
   const hovered = useRef<{ stackId?: string; cardId?: string; counterId?: string }>({});
   /** The press in progress, before it has moved far enough to be a drag. `card` is set when it holds cards, so keys can act on them. */
@@ -106,15 +108,14 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   const suppressClick = useRef(false);
   /** Set when a held finger has done its work, as the browser may report the same hold as a right-click. */
   const heldPress = useRef(false);
-  /** Whether the view is still the automatic one, so a resized table can fit its cards again. */
-  const fitted = useRef(true);
 
   /** Piles showing that they were just shuffled. Only a picture: never saved, and not part of undo. */
   const [shuffles, setShuffles] = useState<Shuffle[]>([]);
   /** Numbers each shuffle, so every one is drawn and announced anew. */
   const runs = useRef(0);
   const [lastRun, setLastRun] = useState(0);
-  const latest = useRef(table);
+  /** `currentTable` gives the table as of the last render, for callbacks and for saving on the way out. */
+  const { surface, currentTable, view, setView, zoomAt, toTable, viewCenter, release: releaseView, requestFit } = useTableView(table);
 
   const showShuffle = useCallback((stackId: string) => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -128,10 +129,10 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   }, []);
 
   const act = useCallback((action: Action, sameStep = false) => {
-    const shuffled = shuffledPile(latest.current, action);
+    const shuffled = shuffledPile(currentTable(), action);
     if (shuffled) showShuffle(shuffled);
     dispatch({ type: 'do', action, sameStep });
-  }, [showShuffle]);
+  }, [currentTable, showShuffle]);
   /** A shuffle still playing would look like the undo or redo shuffled. */
   const step = (type: 'undo' | 'redo') => {
     setShuffles([]);
@@ -155,90 +156,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   }, [table]);
 
   // Leaving for another page of this site does not fire `pagehide`.
-  // A layout effect, so fitting the view below already sees cards that were just added.
-  useLayoutEffect(() => { latest.current = table; }, [table]);
-  useEffect(() => () => { writeStored(TABLE_KEY, latest.current); }, []);
-
-  /* ---------- View ---------- */
-
-  const toTable = (point: Point): Point => {
-    const bounds = surface.current?.getBoundingClientRect();
-    return { x: (point.x - (bounds?.left ?? 0) - view.x) / view.zoom, y: (point.y - (bounds?.top ?? 0) - view.y) / view.zoom };
-  };
-
-  const zoomAt = useCallback((factor: number, at?: Point) => {
-    const bounds = surface.current?.getBoundingClientRect();
-    if (!bounds) return;
-    fitted.current = false;
-    const point = at ? { x: at.x - bounds.left, y: at.y - bounds.top } : { x: bounds.width / 2, y: bounds.height / 2 };
-    setView(current => {
-      const zoom = clampZoom(current.zoom * factor);
-      const scale = zoom / current.zoom;
-      return { zoom, x: point.x - (point.x - current.x) * scale, y: point.y - (point.y - current.y) * scale };
-    });
-  }, []);
-
-  const fitView = useCallback(() => {
-    const element = surface.current;
-    if (!element) return;
-    const { clientWidth, clientHeight } = element;
-    fitted.current = true;
-    const { stacks, counters } = latest.current;
-    if (stacks.length === 0) {
-      setView({ x: clientWidth / 2, y: clientHeight / 2, zoom: 0.8 });
-      return;
-    }
-    const margin = CARD_HEIGHT * 0.65;
-    // Counters too: status cards hang below their card, and any counter can lie on its own.
-    const points = [
-      ...stacks.map(stack => {
-        // An opened card reaches past the margin that suits every other card.
-        const half = halfSize(latest.current, stack);
-        return { x: stack.x, y: stack.y, across: Math.max(margin, half.x + NUDGE), down: Math.max(margin, half.y + NUDGE) };
-      }),
-      ...counters.map(counter => ({ ...counterPosition(latest.current, counter), across: margin, down: margin })),
-    ];
-    const left = Math.min(...points.map(({ x, across }) => x - across));
-    const right = Math.max(...points.map(({ x, across }) => x + across));
-    const top = Math.min(...points.map(({ y, down }) => y - down));
-    const bottom = Math.max(...points.map(({ y, down }) => y + down));
-    const zoom = Math.min(1.1, clampZoom(Math.min(clientWidth / (right - left), clientHeight / (bottom - top))));
-    setView({ zoom, x: clientWidth / 2 - ((left + right) / 2) * zoom, y: clientHeight / 2 - ((top + bottom) / 2) * zoom });
-  }, []);
-
-  // Fits on arrival, after each import, and when asked.
-  useLayoutEffect(fitView, [fitRequest, fitView]);
-
-  // The table changes size with the window and full screen. Fit again, or keep the player's own view centered.
-  useEffect(() => {
-    const element = surface.current;
-    if (!element) return;
-    let { clientWidth: width, clientHeight: height } = element;
-    const observer = new ResizeObserver(() => {
-      const { clientWidth, clientHeight } = element;
-      if (clientWidth === width && clientHeight === height) return;
-      const dx = (clientWidth - width) / 2;
-      const dy = (clientHeight - height) / 2;
-      width = clientWidth;
-      height = clientHeight;
-      if (fitted.current) fitView();
-      else setView(current => ({ ...current, x: current.x + dx, y: current.y + dy }));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fitView]);
-
-  // React attaches wheel listeners passively, which cannot stop the page scrolling.
-  useEffect(() => {
-    const element = surface.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      zoomAt(Math.exp(-event.deltaY * 0.0015), { x: event.clientX, y: event.clientY });
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, [zoomAt]);
+  useEffect(() => () => { writeStored(TABLE_KEY, currentTable()); }, [currentTable]);
 
   /* ---------- Pointer ---------- */
 
@@ -254,11 +172,19 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     setLifted(null);
   };
 
+  /** A finger held still does `fire` instead of a click. A mouse waits for its button. */
+  const longPress = (event: React.PointerEvent, fire: () => void) => (event.pointerType === 'touch' ? window.setTimeout(() => {
+    press.current = null;
+    suppressClick.current = true;
+    heldPress.current = true;
+    fire();
+  }, LONG_PRESS_MS) : undefined);
+
   const onPointerDown = (event: React.PointerEvent) => {
     heldPress.current = false;
     if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return;
     const { target } = event;
-    const handCard = target.closest<HTMLElement>('[data-hand-card]')?.dataset.handCard;
+    const handCard = markedId(target, 'handCard');
     const start = { x: event.clientX, y: event.clientY };
     suppressClick.current = false;
 
@@ -266,35 +192,30 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
       press.current = { start, card: true, begin: () => ({ kind: 'hand', cardId: handCard, faceUp: true, rotation: 0, start, now: start }) };
       return;
     }
-    const newCounter = target.closest<HTMLElement>('[data-new-counter]')?.dataset.newCounter;
+    const newCounter = markedId(target, 'newCounter');
     if (newCounter) {
       press.current = { start, begin: () => ({ kind: 'newCounter', label: newCounter, start, now: start }) };
       return;
     }
     if (!surface.current?.contains(target) || target.closest('[data-control]')) return;
 
-    const counterId = target.closest<HTMLElement>('[data-counter]')?.dataset.counter;
-    const stackId = target.closest<HTMLElement>('[data-stack]')?.dataset.stack;
+    const counterId = markedId(target, 'counter');
+    const stackId = markedId(target, 'stack');
     if (counterId) {
       press.current = {
         start,
         begin: () => ({ kind: 'counter', id: counterId, start, now: start }),
-        timer: event.pointerType === 'touch' ? window.setTimeout(() => {
-          press.current = null;
-          suppressClick.current = true;
-          heldPress.current = true;
-          lowerCounter(counterId);
-        }, LONG_PRESS_MS) : undefined,
+        timer: longPress(event, () => lowerCounter(counterId)),
       };
     } else if (stackId) {
-      const stack = table.stacks.find(({ id }) => id === stackId);
+      const stack = stackById(table, stackId);
       const ids = selection.includes(stackId) ? selection : [stackId];
       const moveWhole = (): Drag => {
         setSelected(ids);
         return { kind: 'stacks', ids, taken: false, start, now: start };
       };
       // Several selected stacks move together, so only a pile on its own gives up its top card.
-      if (stack && (stack.cards.length > 1 || stack.role) && ids.length === 1) {
+      if (stack && canTakeTop(stack) && ids.length === 1) {
         const pile = { id: stackId, since: event.timeStamp, lifted: false };
         press.current = {
           start,
@@ -302,8 +223,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           pile,
           begin: () => {
             if (pile.lifted) return moveWhole();
-            // The reducer names the new stack from this counter.
-            const id = `s${table.nextId}`;
+            const id = nextStackId(table);
             act({ type: 'takeTop', stackId });
             setSelected([id]);
             // The press focused the pile, and keys act on what has focus: from here they are for the card.
@@ -321,12 +241,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         start,
         card: true,
         begin: moveWhole,
-        timer: event.pointerType === 'touch' ? window.setTimeout(() => {
-          press.current = null;
-          suppressClick.current = true;
-          heldPress.current = true;
-          openStackMenu(stackId, start);
-        }, LONG_PRESS_MS) : undefined,
+        timer: longPress(event, () => openStackMenu(stackId, start)),
       };
     } else {
       const boxing = event.shiftKey;
@@ -346,7 +261,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
       event.currentTarget.setPointerCapture(event.pointerId);
       suppressClick.current = true;
       const next = begin();
-      if (next.kind === 'pan') fitted.current = false;
+      if (next.kind === 'pan') releaseView();
       setDrag({ ...next, now });
       return;
     }
@@ -358,13 +273,12 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
       return;
     }
     if (event.target instanceof Element) {
-      const counterId = event.target.closest<HTMLElement>('[data-counter]')?.dataset.counter;
+      const counterId = markedId(event.target, 'counter');
       hovered.current = {
         counterId,
         // Over a counter, keys still act on the card that carries it.
-        stackId: counterId ? table.counters.find(({ id }) => id === counterId)?.stackId
-          : event.target.closest<HTMLElement>('[data-stack]')?.dataset.stack,
-        cardId: event.target.closest<HTMLElement>('[data-hand-card]')?.dataset.handCard,
+        stackId: counterId ? table.counters.find(({ id }) => id === counterId)?.stackId : markedId(event.target, 'stack'),
+        cardId: markedId(event.target, 'handCard'),
       };
     }
   };
@@ -372,10 +286,10 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   /** A hand under the pointer, and the place in it when hovering one of its cards. */
   const handAt = (point: Point): Extract<Destination, { kind: 'hand' }> | null => {
     const element = document.elementFromPoint(point.x, point.y);
-    const tab = element?.closest<HTMLElement>('[data-hand-tab]')?.dataset.handTab;
+    const tab = markedId(element, 'handTab');
     if (tab !== undefined) return { kind: 'hand', hand: Number(tab) };
     if (!element?.closest('[data-hand-drop]')) return null;
-    const cardId = element.closest<HTMLElement>('[data-hand-card]')?.dataset.handCard;
+    const cardId = markedId(element, 'handCard');
     const index = table.hands[table.activeHand].findIndex(card => card.id === cardId);
     return { kind: 'hand', hand: table.activeHand, ...(index >= 0 ? { index } : {}) };
   };
@@ -454,7 +368,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         }
         if (!isOverTable(now)) return;
         // Landing it, then dropping it in place, joins a stack if it lands on one.
-        const id = `s${table.nextId}`;
+        const id = nextStackId(table);
         act({ type: 'moveCards', cardIds: [drag.cardId], to: { kind: 'table', ...toTable(now), faceUp: drag.faceUp, rotation: drag.rotation } });
         act({ type: 'drop', stackIds: [id], dx: 0, dy: 0 }, true);
         // Keys pressed now are for the card just put down.
@@ -482,7 +396,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   const onSurfaceClick = (event: React.MouseEvent) => {
     if (!(event.target instanceof Element) || event.target.closest('[data-control], [data-counter]')) return;
-    const stackId = event.target.closest<HTMLElement>('[data-stack]')?.dataset.stack;
+    const stackId = markedId(event.target, 'stack');
     if (!stackId) setSelected([]);
     else if (event.shiftKey || event.ctrlKey || event.metaKey) {
       setSelected(selection.includes(stackId) ? selection.filter(id => id !== stackId) : [...selection, stackId]);
@@ -491,7 +405,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   const onContextMenu = (event: React.MouseEvent) => {
     if (!(event.target instanceof Element)) return;
-    const counterId = event.target.closest<HTMLElement>('[data-counter]')?.dataset.counter;
+    const counterId = markedId(event.target, 'counter');
     if (counterId) {
       event.preventDefault();
       // A press still pending here is a finger, whose release must not raise the number again.
@@ -500,8 +414,8 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
       lowerCounter(counterId);
       return;
     }
-    const stackId = event.target.closest<HTMLElement>('[data-stack]')?.dataset.stack;
-    const cardId = event.target.closest<HTMLElement>('[data-hand-card]')?.dataset.handCard;
+    const stackId = markedId(event.target, 'stack');
+    const cardId = markedId(event.target, 'handCard');
     if (!stackId && !cardId) return;
     event.preventDefault();
     // A finger still on a pile may be about to drag it.
@@ -518,7 +432,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   /** Into the hand being shown. A hand has no deck of its own, so without a pile nothing is drawn. */
   const drawFrom = (stackId: string | undefined, count: number) => {
-    const stack = table.stacks.find(({ id }) => id === stackId);
+    const stack = stackById(table, stackId);
     if (stack) act({ type: 'moveCards', cardIds: topFirst(stack).slice(0, count), to: { kind: 'hand', hand: table.activeHand } });
   };
 
@@ -530,8 +444,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   /** The health tracker that digits go to: the one under the pointer, or the focused one until the pointer moves. */
   const healthToType = (event: KeyboardEvent) => {
-    const id = 'counterId' in hovered.current ? hovered.current.counterId
-      : event.target instanceof Element ? event.target.closest<HTMLElement>('[data-counter]')?.dataset.counter : undefined;
+    const id = 'counterId' in hovered.current ? hovered.current.counterId : markedId(event.target, 'counter');
     return table.counters.find(counter => counter.id === id && counterKind(counter) === 'health');
   };
 
@@ -566,7 +479,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
       if (table.counters.some(({ id }) => id === counterId)) act({ type: 'removeCounter', counterId });
       return;
     }
-    const focusedCard = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-hand-card]')?.dataset.handCard : undefined;
+    const focusedCard = markedId(event.target, 'handCard');
     const handCard = cardId ?? (stackId ? undefined : focusedCard);
     if (handCard) {
       if (table.hands.flat().some(({ id }) => id === handCard)) toTrash([handCard]);
@@ -607,7 +520,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         if (moving?.kind !== 'stacks' && moving?.kind !== 'hand') return;
         const held = moving.kind === 'hand' ? [moving.cardId] : table.stacks.filter(({ id }) => moving.ids.includes(id)).flatMap(topFirst);
         // A card just taken is not in this render's table yet: it is the top one of its pile.
-        const pile = table.stacks.find(({ id }) => id === grabbed?.pile?.id);
+        const pile = stackById(table, grabbed?.pile?.id);
         act({ type: 'moveCards', cardIds: held.length > 0 || !pile ? held : [topCard(pile).id], to: { kind: 'trash' } },
           moving.kind === 'stacks' && hasChanged(moving));
         setDrag(null);
@@ -622,13 +535,13 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         act({ type: 'rotate', stackIds: moving.ids, by }, hasChanged(moving));
         // A card just taken is not in this render's table yet, but lies where its pile does.
         const stack = moving.ids.length === 1
-          ? table.stacks.find(({ id }) => id === moving.ids[0]) ?? table.stacks.find(({ id }) => id === grabbed?.pile?.id) : undefined;
+          ? stackById(table, moving.ids[0]) ?? stackById(table, grabbed?.pile?.id) : undefined;
         setDrag({ ...moving, turned: true, start: stack ? pivot(moving, stack, by) : moving.start });
       }
       return;
     }
     if (isTyping(event.target)) return;
-    const focused = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-stack]')?.dataset.stack : undefined;
+    const focused = markedId(event.target, 'stack');
     const over = hovered.current.stackId && present.has(hovered.current.stackId) ? hovered.current.stackId : undefined;
     const pointed = focused ?? over;
     const targets = pointed && !selection.includes(pointed) ? [pointed] : selection;
@@ -642,9 +555,8 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     }
     if (event.key === 'Alt') {
       handled();
-      const stack = table.stacks.find(({ id }) => id === pointed);
-      const counterId = (event.target instanceof Element && event.target.closest<HTMLElement>('[data-counter]')?.dataset.counter)
-        || hovered.current.counterId;
+      const stack = stackById(table, pointed);
+      const counterId = markedId(event.target, 'counter') || hovered.current.counterId;
       if (table.counters.some(counter => counter.id === counterId && counterKind(counter) === 'status')) setEnlarged(counterId as string);
       else setEnlarged(hovered.current.cardId ?? (stack ? topCard(stack).id : null));
       return;
@@ -714,7 +626,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   // Drawn in a fixed order and layered by z-index: moving DOM nodes would drop keyboard focus.
   const layers = new Map(table.stacks.map((stack, layer) => [stack.id, layer + 1]));
   const inDomOrder = [...table.stacks].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
-  const everyCard = [...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat()];
+  const everyCard = cardsInPlay(table);
   const enlargedCard = enlarged ? everyCard.find(card => card.id === enlarged) : undefined;
   const enlargedSide = enlargedCard ? visibleSide(table, enlargedCard) : null;
   const enlargedStatus = table.counters.find(({ id }) => id === enlarged);
@@ -724,14 +636,9 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     width: Math.abs(drag.now.x - drag.start.x), height: Math.abs(drag.now.y - drag.start.y),
   } : null;
 
-  const viewCenter = (): Point => {
-    const { clientWidth = 0, clientHeight = 0 } = surface.current ?? {};
-    return { x: (clientWidth / 2 - view.x) / view.zoom, y: (clientHeight / 2 - view.y) / view.zoom };
-  };
-
   /** Without dragging: onto the one selected card, or else the middle of the view. */
   const addCounter = (label: string) => {
-    const card = selection.length === 1 ? table.stacks.find(({ id }) => id === selection[0]) : undefined;
+    const card = selection.length === 1 ? stackById(table, selection[0]) : undefined;
     const center = viewCenter();
     const spot = openCounterSpot(table, card?.x ?? center.x, card?.y ?? center.y);
     act({ type: 'addCounter', label, value: startingValue(label), stackId: card?.id, ...spot });
@@ -763,14 +670,14 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         {!canSave && <p role="status" className={styles.problem}>This browser is not saving the table. It will be lost when you leave.</p>}
         <AddCards
           initialLink={initialLink}
-          onImport={payload => { act({ type: 'import', payload, x: 0, y: 0 }); setFitRequest(count => count + 1); }}
+          onImport={payload => { act({ type: 'import', payload, x: 0, y: 0 }); requestFit(); }}
         />
         <div className={styles.tools} role="toolbar" aria-label="Table">
           <button type="button" disabled={history.past.length === 0} onClick={() => step('undo')}>Undo</button>
           <button type="button" disabled={history.future.length === 0} onClick={() => step('redo')}>Redo</button>
           <button type="button" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.25)}>−</button>
           <button type="button" aria-label="Zoom in" onClick={() => zoomAt(1.25)}>+</button>
-          <button type="button" onClick={() => setFitRequest(count => count + 1)}>Show all</button>
+          <button type="button" onClick={requestFit}>Show all</button>
           <button type="button" onClick={fullScreen.toggle}>{fullScreen.mode ? 'Exit full screen' : 'Full screen'}</button>
           <button
             type="button"
@@ -787,27 +694,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           >Trash ({table.trash.length})</button>
           <button type="button" disabled={everyCard.length === 0 && table.trash.length === 0} onClick={() => act({ type: 'clear' })}>Clear table</button>
         </div>
-        <section className={styles.palette} aria-label="Counters" title="Drag onto the table, or click to add to the selected card">
-          {[...COUNTER_TYPES, ACCELERATION].map(name => (
-            <button key={name} type="button" data-new-counter={name} aria-label={`Add ${name} counter`} onClick={() => addCounter(name)}>
-              <CounterToken label={name} value={startingValue(name)} />
-              {name}
-            </button>
-          ))}
-          {[FIRST_PLAYER, HEALTH].map(name => (
-            <button
-              key={name} type="button" data-new-counter={name} data-small="" title={name}
-              aria-label={name === HEALTH ? 'Add Health tracker' : 'Add First player token'} onClick={() => addCounter(name)}
-            >
-              <CounterToken label={name} value={startingValue(name)} />
-            </button>
-          ))}
-          {STATUS_CARDS.map(name => (
-            <button key={name} type="button" data-new-counter={name} data-status="" aria-label={`Add ${name} status card`} onClick={() => addCounter(name)}>
-              <CounterToken label={name} value={null} />
-            </button>
-          ))}
-        </section>
+        <CounterPalette onAdd={addCounter} />
         <HandTray
           table={table}
           draggedCardId={drag?.kind === 'hand' ? drag.cardId : null}
@@ -819,23 +706,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           }}
           seed={randomSeed}
         />
-        <details className={styles.help}>
-          <summary>Controls</summary>
-          <ul>
-            <li>Drag a card to move it. Drop it on the middle of another to stack them.</li>
-            <li>Drag a pile to take its top card. Hold it for a second, then drag, to move the whole pile.</li>
-            <li>Shift and drag the table to select several.</li>
-            <li>Drag a counter onto a card or the table. A click adds it to the selected card.</li>
-            <li>Click a counter to raise it. Right-click or long-press to lower it, or to remove one without a number. Drag it back here to remove it.</li>
-            <li>Point at a health tracker and type a number to set it.</li>
-            <li>There is one first player token, so adding it again moves it.</li>
-            <li>A status card hangs below the card you drop it on. Click it, or hold Alt, to read it.</li>
-            <li>Right-click or long-press a card, or press Enter, for every action.</li>
-            <li>F flips, and goes through all three forms of a card that opens, such as Ant-Man. Q and E turn. All three work even while you hold a card or pile. Delete sends cards to the trash, and the Trash button gets them back. R shuffles. 1 to 9 draws that many from the pile you point at. Arrows move. Hold Alt to enlarge.</li>
-            <li>Shift+1 to Shift+5 switches hands. Ctrl+Z undoes.</li>
-          </ul>
-          <p>Decklists know cards through {NEWEST_PACK}.</p>
-        </details>
+        <ControlsHelp />
       </div>
 
       <div
@@ -980,7 +851,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
           onAction={act}
           onEnlarge={setEnlarged}
           onLook={(stackId, count) => {
-            const stack = table.stacks.find(({ id }) => id === stackId);
+            const stack = stackById(table, stackId);
             if (stack) setLooking({ stackId, center: stack, cardIds: count === 'all' ? topFirst(stack) : topFirst(stack).slice(0, count) });
           }}
           onClose={() => setMenu(null)}

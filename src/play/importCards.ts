@@ -4,6 +4,7 @@ import { Deck, deckEntries } from '@/deck/deck';
 import { Card } from '@/models/Card';
 import { CatalogCard, HEROES, catalogCard, copiesOfPrinting, foldOutOf, heroById, sidesAreOneCard, startsAside } from '@/utils/cardCatalog';
 import { cardImageSource, officialImageSource } from '@/utils/cardImage';
+import { IDENTITY_TYPES, MAIN_SCHEME, VILLAIN_TYPES } from '@/utils/cardVocabulary';
 import { CardSortKey, deriveCardFacets, filterAndSortCards } from '@/utils/cardFilters';
 import { RouteQuery, filtersFromQuery } from '@/utils/filterQuery';
 import { EncounterSets, readEncounter } from './encounterLink';
@@ -77,9 +78,9 @@ export interface PlayCard { code: string; face: CardFace; copies: number; side: 
 const hasAsideKeyword = (rules = ''): boolean => /(^|\n|\. ?)(Setup|Permanent)\./.test(rules.replace(/<[^>]*>/g, ''));
 
 const placementOf = (type: string, aside: boolean): Placement => {
-  if (type === 'Hero' || type === 'Alter-Ego') return 'identity';
-  if (type === 'Villain' || type === 'Leader') return 'villain';
-  if (type === 'Main Scheme') return 'scheme';
+  if (IDENTITY_TYPES.has(type)) return 'identity';
+  if (VILLAIN_TYPES.has(type)) return 'villain';
+  if (type === MAIN_SCHEME) return 'scheme';
   return aside ? 'aside' : 'deck';
 };
 
