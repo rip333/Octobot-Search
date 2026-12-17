@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { readStored, writeStored } from '@/utils/browserStorage';
 import {
   Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Counter, Destination, HEALTH, Rotation, STACK_DISTANCE, Stack, Table, canTakeTop, cardBack,
@@ -114,7 +114,8 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   /** Numbers each shuffle, so every one is drawn and announced anew. */
   const runs = useRef(0);
   const [lastRun, setLastRun] = useState(0);
-  const latest = useRef(table);
+  /** `currentTable` gives the table as of the last render, for callbacks and for saving on the way out. */
+  const { surface, currentTable, view, setView, zoomAt, toTable, viewCenter, release: releaseView, requestFit } = useTableView(table);
 
   const showShuffle = useCallback((stackId: string) => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -128,10 +129,10 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   }, []);
 
   const act = useCallback((action: Action, sameStep = false) => {
-    const shuffled = shuffledPile(latest.current, action);
+    const shuffled = shuffledPile(currentTable(), action);
     if (shuffled) showShuffle(shuffled);
     dispatch({ type: 'do', action, sameStep });
-  }, [showShuffle]);
+  }, [currentTable, showShuffle]);
   /** A shuffle still playing would look like the undo or redo shuffled. */
   const step = (type: 'undo' | 'redo') => {
     setShuffles([]);
@@ -155,12 +156,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   }, [table]);
 
   // Leaving for another page of this site does not fire `pagehide`.
-  useLayoutEffect(() => { latest.current = table; }, [table]);
-  useEffect(() => () => { writeStored(TABLE_KEY, latest.current); }, []);
-
-  /* ---------- View ---------- */
-
-  const { surface, view, setView, zoomAt, toTable, viewCenter, release: releaseView, requestFit } = useTableView(table);
+  useEffect(() => () => { writeStored(TABLE_KEY, currentTable()); }, [currentTable]);
 
   /* ---------- Pointer ---------- */
 

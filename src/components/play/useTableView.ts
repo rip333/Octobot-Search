@@ -36,7 +36,8 @@ const fittedView = (table: Table, width: number, height: number): View => {
 /**
  * Zoom and pan for the play table. Attach `surface` to the element the table is
  * drawn in. The view fits the cards on arrival, after each `requestFit`, and on
- * resize until the player moves it themselves.
+ * resize until the player moves it themselves. `currentTable` returns the table
+ * as of the last render, already current in layout effects.
  */
 export const useTableView = (table: Table) => {
   const surface = useRef<HTMLDivElement>(null);
@@ -112,11 +113,13 @@ export const useTableView = (table: Table) => {
     return { x: (clientWidth / 2 - view.x) / view.zoom, y: (clientHeight / 2 - view.y) / view.zoom };
   };
 
+  const currentTable = useCallback(() => latest.current, []);
+
   /** The player panned: stop refitting on resize. */
   const release = () => { fitted.current = false; };
 
   return {
-    surface, view, setView, zoomAt, toTable, viewCenter, release,
+    surface, currentTable, view, setView, zoomAt, toTable, viewCenter, release,
     requestFit: () => setFitRequest(count => count + 1),
   };
 };
