@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   Action, EMPTY_TABLE, HistoryAction, MAX_HANDS, Owner, Table, applyAction, canRemoveHand, cardBack, counterKind, counterPosition,
-  findPile, historyReducer, isArtTurned, isLandscapeStack, openCounterSpot, parseTable, shuffledPile, startHistory, startingValue, topCard, visibleSide,
+  findPile, halfSize, historyReducer, isArtTurned, isLandscapeStack, openCounterSpot, parseTable, shuffledPile, stackSize, startHistory, startingValue, topCard, visibleSide,
 } from './table';
 
 const side = (name: string, type = 'Event') => ({ name, type, image: null });
@@ -471,5 +471,84 @@ describe('a saved table', () => {
       expect(parseTable(table), damage.toString()).toBeNull();
     }
     expect(parseTable(null)).toBeNull();
+  });
+});
+
+describe('a card that opens like a book', () => {
+  const side = (name: string, size?: { width: number; height: number }) => ({ name, type: 'Hero', image: null, ...(size ? { size } : {}) });
+  const start = (cards = ['angel']): Table => applyAction(EMPTY_TABLE, {
+    type: 'import', x: 0, y: 0,
+    payload: {
+      faces: {
+        angel: { front: side('Angel'), back: side('Warren'), open: side('Archangel', { width: 254, height: 183 }) },
+        plain: { front: side('Plain') },
+      },
+      piles: cards.map(code => ({ side: 'player' as const, cards: [{ code, faceUp: false }] })),
+    },
+  });
+  const showing = (table: Table, stack = table.stacks.at(-1)!) => visibleSide(table, topCard(stack))?.name;
+  const opened = (table: Table) => applyAction(table, {
+    type: 'showForm', stackId: table.stacks.find(({ cards }) => cards[0].code === 'angel')!.id, form: 'open' });
+  const anyOpen = (table: Table) => [...table.stacks.flatMap(({ cards }) => cards), ...table.hands.flat(), ...table.trash].some(card => card.open);
+
+  it('goes through all three forms as it is flipped', () => {
+    let table = start();
+    const flip: Action = { type: 'flip', stackIds: [table.stacks[0].id] };
+    const seen = [showing(table)];
+    for (let step = 0; step < 3; step += 1) { table = applyAction(table, flip); seen.push(showing(table)); }
+    expect(seen).toEqual(['Warren', 'Angel', 'Archangel', 'Warren']);
+    expect(anyOpen(table)).toBe(false);
+  });
+
+  it('is as large as its opened side, turned with the card, and a status card hangs below it', () => {
+    const table = applyAction(opened(start()), { type: 'addCounter', label: 'Stunned', value: null, x: 0, y: 0, stackId: start().stacks[0].id });
+    const [stack] = table.stacks;
+    expect(stackSize(table, stack)).toEqual({ width: 254, height: 183 });
+    expect(halfSize(table, { ...stack, rotation: 90 })).toEqual({ x: 91.5, y: 127 });
+    const turned = applyAction(table, { type: 'rotate', stackIds: [stack.id], by: 90 });
+    expect(counterPosition(turned, turned.counters[0]).y - counterPosition(table, table.counters[0]).y).toBe(127 - 91.5);
+  });
+
+  it('closes wherever it is moved', () => {
+    const table = opened(start(['angel', 'plain']));
+    const angel = table.stacks.at(-1)!;
+    const plain = table.stacks[0];
+    expect(showing(table)).toBe('Archangel');
+    const cardIds = [angel.cards[0].id];
+    const moves: Action[] = [
+      { type: 'moveCards', cardIds, to: { kind: 'hand', hand: 0 } },
+      { type: 'moveCards', cardIds, to: { kind: 'discard' } },
+      { type: 'moveCards', cardIds, to: { kind: 'trash' } },
+      { type: 'moveCards', cardIds, to: { kind: 'stack', stackId: plain.id, place: 'top' } },
+      { type: 'moveCards', cardIds: [plain.cards[0].id], to: { kind: 'stack', stackId: angel.id, place: 'top' } },
+      { type: 'gather', stackIds: [angel.id, plain.id] },
+      { type: 'drop', stackIds: [angel.id], dx: plain.x - angel.x, dy: plain.y - angel.y },
+    ];
+    for (const move of moves) expect(anyOpen(applyAction(table, move)), JSON.stringify(move)).toBe(false);
+    // Moving or turning it on the table does not.
+    expect(anyOpen(applyAction(table, { type: 'drop', stackIds: [angel.id], dx: 900, dy: 0 }))).toBe(true);
+  });
+
+  it('changes form on top of a pile, as a villain does, while a flip still turns the pile over', () => {
+    const two = start(['plain', 'angel']);
+    const pile = applyAction(two, { type: 'gather', stackIds: two.stacks.map(({ id }) => id) });
+    const table = applyAction(pile, { type: 'showForm', stackId: pile.stacks[0].id, form: 'open' });
+    expect(showing(table)).toBe('Archangel');
+    const flipped = applyAction(table, { type: 'flip', stackIds: [table.stacks[0].id] });
+    expect(flipped.stacks[0].cards.map(({ code }) => code)).toEqual(['angel', 'plain']);
+    expect(anyOpen(flipped)).toBe(false);
+  });
+
+  it('leaves a deck alone', () => {
+    const table = start();
+    const deck = { ...table, stacks: [{ ...table.stacks[0], role: { kind: 'deck' as const, owner: 0 } }] };
+    expect(applyAction(deck, { type: 'showForm', stackId: deck.stacks[0].id, form: 'open' })).toBe(deck);
+  });
+
+  it('is saved, and a damaged size is refused', () => {
+    const saved = JSON.parse(JSON.stringify(opened(start())));
+    expect(parseTable(saved)).toEqual(saved);
+    saved.faces.angel.open.size.width = 1e9;
+    expect(parseTable(saved)).toBeNull();
   });
 });

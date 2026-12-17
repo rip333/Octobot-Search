@@ -14,6 +14,7 @@ import {
   encounterGroups,
   isDifficultySet,
   isVillainSet,
+  modularCount,
   recommendedSets,
   setsOfEncounter,
   toggleModular,
@@ -48,7 +49,7 @@ const SetPill: React.FC<SetPillProps> = ({ label, selected, note, locked = false
   </li>
 );
 
-/** Picks one villain and any modular sets. The address holds the choice, so this keeps no copy of it. */
+/** Picks any villains and modular sets. The address holds the choice, so this keeps no copy of it. */
 const EncounterBuilder: React.FC = () => {
   const router = useRouter();
   const { sets, status } = useCatalog();
@@ -63,9 +64,10 @@ const EncounterBuilder: React.FC = () => {
   }
 
   const encounter = encounterFromIds(sets, readEncounter(router.query)?.sets ?? []);
-  const { villain, required, modulars } = encounter;
+  const { villains: picked, required, modulars } = encounter;
   const recommended = recommendedSets(sets, encounter);
   const link = encounterLink(setsOfEncounter(encounter));
+  const needed = modularCount(encounter);
   const counted = modulars.filter(set => !isDifficultySet(set)).length;
 
   const change = (next: Encounter) => {
@@ -111,10 +113,12 @@ const EncounterBuilder: React.FC = () => {
 
       <section aria-label="Your encounter" className={styles.summary}>
         <div className={styles.chosen}>
-          {villain ? <h2>{villainLabel(sets, villain)}</h2> : <h2 className={styles.empty}>Pick a villain</h2>}
+          {picked.length > 0
+            ? <h2>{picked.map(set => villainLabel(sets, set)).join(' + ')}</h2>
+            : <h2 className={styles.empty}>Pick a villain</h2>}
           <p>
-            {villain?.Modulars
-              ? `${counted} of ${villain.Modulars} modular ${villain.Modulars === 1 ? 'set' : 'sets'}`
+            {needed > 0
+              ? `${counted} of ${needed} modular ${needed === 1 ? 'set' : 'sets'}`
               : `${counted} modular ${counted === 1 ? 'set' : 'sets'}`}
           </p>
           {recommended.some(set => !modulars.includes(set)) && (
@@ -125,12 +129,15 @@ const EncounterBuilder: React.FC = () => {
         {required.length > 0 && (
           <p className={styles.required}>Always included, in separate piles: {required.map(({ Name }) => Name).join(', ')}</p>
         )}
-        {modulars.length > 0 && (
+        {(picked.length > 0 || modulars.length > 0) && (
           <ul className={styles.picked} aria-label="Chosen sets">
-            {modulars.map(set => (
+            {[
+              ...picked.map(set => ({ set, label: villainLabel(sets, set), toggle: toggleVillain })),
+              ...modulars.map(set => ({ set, label: set.Name, toggle: toggleModular })),
+            ].map(({ set, label, toggle }) => (
               <li key={set.Id}>
-                <button type="button" aria-label={`Remove ${set.Name}`} onClick={() => change(toggleModular(sets, encounter, set))}>
-                  {set.Name} <X size={12} weight="bold" aria-hidden="true" />
+                <button type="button" aria-label={`Remove ${label}`} onClick={() => change(toggle(sets, encounter, set))}>
+                  {label} <X size={12} weight="bold" aria-hidden="true" />
                 </button>
               </li>
             ))}
@@ -141,14 +148,14 @@ const EncounterBuilder: React.FC = () => {
           <button
             type="button"
             className={styles.primary}
-            disabled={!villain}
+            disabled={picked.length === 0}
             onClick={() => void router.push(`/play?add=${encodeURIComponent(link)}`)}
           >
             Play this encounter
           </button>
-          <button type="button" disabled={!villain} onClick={copy}>Copy link</button>
-          {(villain || modulars.length > 0) && (
-            <button type="button" onClick={() => change({ villain: null, required: [], modulars: [] })}>Clear</button>
+          <button type="button" disabled={picked.length === 0} onClick={copy}>Copy link</button>
+          {(picked.length > 0 || modulars.length > 0) && (
+            <button type="button" onClick={() => change({ villains: [], required: [], modulars: [] })}>Clear</button>
           )}
           <p role="status">
             {overLimit
@@ -176,12 +183,12 @@ const EncounterBuilder: React.FC = () => {
       </div>
 
       <div className={styles.groups}>
-        <PillGroup id="encounter-villain" title="Villain" count={villains.length}>
+        <PillGroup id="encounter-villain" title="Villains and scenarios" count={villains.length}>
           {villains.map(set => (
             <SetPill
               key={set.Id}
               label={villainLabel(sets, set)}
-              selected={set === villain}
+              selected={picked.includes(set)}
               onToggle={() => change(toggleVillain(sets, encounter, set))}
             />
           ))}

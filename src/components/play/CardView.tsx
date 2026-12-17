@@ -8,7 +8,7 @@ const CardView: React.FC<{ side: CardSide | null; back?: CardBack; lazy?: boolea
   const [failed, setFailed] = useState<string | null>(null);
   if (!side) return <span className={styles.back} data-back={back} />;
 
-  const orientation = isLandscapeType(side.type) ? 'landscape' : 'portrait';
+  const orientation = (side.size ? side.size.width > side.size.height : isLandscapeType(side.type)) ? 'landscape' : 'portrait';
   if (!side.image || failed === side.image) {
     return <span className={styles.missing} data-orientation={orientation} data-turned={turned || undefined}>{side.name}</span>;
   }

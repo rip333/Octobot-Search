@@ -3,7 +3,7 @@ import { readStored, writeStored } from '@/utils/browserStorage';
 import {
   ACCELERATION, Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Counter, Destination, FIRST_PLAYER, HEALTH, Rotation, STACK_DISTANCE, STATUS_CARDS, Stack, Table, cardBack,
   counterKind, counterPosition,
-  historyReducer, isArtTurned, isLandscapeStack, openCounterSpot, parseTable, shuffledPile, startHistory, startingValue, topCard, turned, visibleSide,
+  halfSize, historyReducer, isArtTurned, openCounterSpot, parseTable, shuffledPile, stackSize, startHistory, startingValue, topCard, turned, visibleSide,
 } from '@/play/table';
 import { NEWEST_PACK } from '@/utils/cardCatalog';
 import ActionMenu, { MenuTarget, ownerLabel } from './ActionMenu';
@@ -70,7 +70,7 @@ const isTyping = (target: EventTarget | null) =>
 
 const describeStack = (table: Table, stack: Stack): string => {
   const side = visibleSide(table, topCard(stack));
-  const name = side ? side.name : `Face-down ${cardBack(table, topCard(stack))} card`;
+  const name = side ? `${side.name}${topCard(stack).open ? ', opened' : ''}` : `Face-down ${cardBack(table, topCard(stack))} card`;
   const size = `${stack.cards.length} ${stack.cards.length === 1 ? 'card' : 'cards'}`;
   // Starts with the words on the pile's badge, so speaking what is visible finds it.
   if (stack.role) return `${ownerLabel(stack.role.owner)} ${stack.role.kind} ${size}, ${name}`;
@@ -190,11 +190,18 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     }
     const margin = CARD_HEIGHT * 0.65;
     // Counters too: status cards hang below their card, and any counter can lie on its own.
-    const points = [...stacks, ...counters.map(counter => counterPosition(latest.current, counter))];
-    const left = Math.min(...points.map(({ x }) => x)) - margin;
-    const right = Math.max(...points.map(({ x }) => x)) + margin;
-    const top = Math.min(...points.map(({ y }) => y)) - margin;
-    const bottom = Math.max(...points.map(({ y }) => y)) + margin;
+    const points = [
+      ...stacks.map(stack => {
+        // An opened card reaches past the margin that suits every other card.
+        const half = halfSize(latest.current, stack);
+        return { x: stack.x, y: stack.y, across: Math.max(margin, half.x + NUDGE), down: Math.max(margin, half.y + NUDGE) };
+      }),
+      ...counters.map(counter => ({ ...counterPosition(latest.current, counter), across: margin, down: margin })),
+    ];
+    const left = Math.min(...points.map(({ x, across }) => x - across));
+    const right = Math.max(...points.map(({ x, across }) => x + across));
+    const top = Math.min(...points.map(({ y, down }) => y - down));
+    const bottom = Math.max(...points.map(({ y, down }) => y + down));
     const zoom = Math.min(1.1, clampZoom(Math.min(clientWidth / (right - left), clientHeight / (bottom - top))));
     setView({ zoom, x: clientWidth / 2 - ((left + right) / 2) * zoom, y: clientHeight / 2 - ((top + bottom) / 2) * zoom });
   }, []);
@@ -824,7 +831,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
             <li>There is one first player token, so adding it again moves it.</li>
             <li>A status card hangs below the card you drop it on. Click it, or hold Alt, to read it.</li>
             <li>Right-click or long-press a card, or press Enter, for every action.</li>
-            <li>F flips, and Q and E turn, even while you hold a card or pile. Delete sends cards to the trash, and the Trash button gets them back. R shuffles. 1 to 9 draws that many from the pile you point at. Arrows move. Hold Alt to enlarge.</li>
+            <li>F flips, and goes through all three forms of a card that opens, such as Ant-Man. Q and E turn. All three work even while you hold a card or pile. Delete sends cards to the trash, and the Trash button gets them back. R shuffles. 1 to 9 draws that many from the pile you point at. Arrows move. Hold Alt to enlarge.</li>
             <li>Shift+1 to Shift+5 switches hands. Ctrl+Z undoes.</li>
           </ul>
           <p>Decklists know cards through {NEWEST_PACK}.</p>
@@ -849,9 +856,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         <div className={styles.world} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
           {inDomOrder.map(stack => {
             const side = visibleSide(table, topCard(stack));
-            const sideways = isLandscapeStack(table, stack);
-            const width = sideways ? CARD_HEIGHT : CARD_WIDTH;
-            const height = sideways ? CARD_WIDTH : CARD_HEIGHT;
+            const { width, height } = stackSize(table, stack);
             const dragged = isDragged(stack.id);
             const shuffle = shuffles.find(({ stackId }) => stackId === stack.id);
             const card = <CardView side={side} back={cardBack(table, topCard(stack))} turned={isArtTurned(table, stack)} />;

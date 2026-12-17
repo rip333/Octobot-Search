@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DECK_POOL, HEROES, catalogCard, catalogCardsNamed, copiesOfPrinting, heroById, isPermanent, sidesAreOneCard,
+  DECK_POOL, HEROES, catalogCard, catalogCardsNamed, copiesOfPrinting, foldOutOf, heroById, sidesAreOneCard, startsAside,
 } from './cardCatalog';
 
 const copiesIn = (cards: Array<{ copies: number }>) => cards.reduce((sum, card) => sum + card.copies, 0);
@@ -55,7 +55,8 @@ describe('card catalog', () => {
   it('keeps special decks and permanents apart from the hero kit', () => {
     expect(heroById('doctor_strange')?.extraDeck.length).toBe(5);
     expect(heroById('spider_man')?.extraDeck).toEqual([]);
-    expect(isPermanent('43002')).toBe(true);
+    expect(startsAside('43002')).toBe(true);
+    expect(startsAside('58031')).toBe(true);
   });
 
   it('keeps the dots of an initialism in a trait', () => {
@@ -66,4 +67,11 @@ describe('card catalog', () => {
     expect(catalogCardsNamed('nick fury').length).toBe(3);
     expect(catalogCardsNamed('Drop Kick').length).toBe(1);
   });
+});
+
+it('knows which cards open, and keeps their third side out of the list of cards', () => {
+  expect(foldOutOf('42001')).toEqual({ id: '42001C', name: 'Archangel', width: 1430, height: 1030 });
+  expect(foldOutOf('12001')).toMatchObject({ width: 1030, height: 1430 });
+  expect(foldOutOf('01043')).toBeNull();
+  expect(catalogCard('42001C')).toBeNull();
 });

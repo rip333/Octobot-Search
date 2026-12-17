@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Card } from '@/models/Card';
 import CardImage from './CardImage';
@@ -82,6 +82,24 @@ describe('CardImage orientation', () => {
 
     rerender(<CardImage card={makeCard({ Type: 'Ally' })} />);
     expect(container.querySelector('[data-orientation="portrait"]')).not.toBeNull();
+  });
+
+  it('follows the image of a card that is wide whatever its type, and forgets it for the next card', async () => {
+    const { container, rerender } = render(<CardImage card={makeCard({ Id: '42001A', Type: 'Hero' })} />);
+    const orientation = () => container.querySelector('[data-orientation]')!.getAttribute('data-orientation');
+    const load = async (naturalWidth: number, naturalHeight: number) => {
+      Object.defineProperties(image()!, { naturalWidth: { value: naturalWidth, configurable: true }, naturalHeight: { value: naturalHeight, configurable: true } });
+      fireEvent.load(image()!);
+      // next/image reports a load only after the picture is decoded.
+      await act(async () => { await Promise.resolve(); });
+    };
+    await load(710, 1030);
+    expect(orientation()).toBe('portrait');
+    rerender(<CardImage card={makeCard({ Id: '42001C', Type: 'Hero' })} />);
+    await load(1430, 1030);
+    expect(orientation()).toBe('landscape');
+    rerender(<CardImage card={makeCard({ Id: '42001B', Type: 'Alter-Ego' })} />);
+    expect(orientation()).toBe('portrait');
   });
 
   it('prefers and migrates an explicit ImageUrl over the constructed path', () => {

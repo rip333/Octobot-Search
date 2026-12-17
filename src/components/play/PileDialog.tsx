@@ -45,8 +45,8 @@ const PileDialog: React.FC<PileDialogProps> = ({ table, stackId, center, cardIds
 
   const cards = source.filter(({ id }) => cardIds.includes(id)).reverse();
   const matches = (card: CardInstance, search: string) => {
-    const { front, back } = table.faces[card.code];
-    const words = normalizeSearchText([front.name, front.type, back?.name ?? '', back?.type ?? ''].join(' '));
+    const { front, back, open } = table.faces[card.code];
+    const words = normalizeSearchText([front, back, open].map(side => (side ? `${side.name} ${side.type}` : '')).join(' '));
     return normalizedSearchTokens(search).every(token => words.includes(token));
   };
   const shown = cards.filter(card => matches(card, text));

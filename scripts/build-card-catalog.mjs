@@ -9,11 +9,13 @@
  * the same source data always produces the same bytes.
  */
 import { writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 
 const OUTPUT = new URL('../src/data/card-catalog.json', import.meta.url);
 const TEXT_OUTPUT = new URL('../src/data/card-text.json', import.meta.url);
 const IMPORT_OUTPUT = new URL('../src/data/marvelcdb-import.json', import.meta.url);
 const MARVELCDB = 'https://marvelcdb.com/api/public/cards/?encounter=1';
+const IMAGES = 'https://pub-d27e6715f4ba4529bc9d8fd13938a5a1.r2.dev/cerebro-cards/official/';
 const CEREBRO = `https://cerebro-beta-bot.herokuapp.com/query?${new URLSearchParams({ input: '(o:"true")' })}`;
 
 /**
@@ -62,13 +64,37 @@ const reverseOf = card => {
   const match = card.code.match(/^(\d+)a$/);
   const sibling = match && byCode.get(`${match[1]}b`);
   if (sibling && (sibling.linked_to_code === card.code || card.linked_to_code === sibling.code)) {
-    return { image: idOf(sibling), name: sibling.name };
+    return { image: idOf(sibling), name: sibling.name, type: sibling.type_name };
   }
   if (!match && card.double_sided && imageIds.has(`${idOf(card)}B`)) {
-    return { image: `${idOf(card)}B`, name: card.back_name ?? card.name };
+    return { image: `${idOf(card)}B`, name: card.back_name ?? card.name, type: card.type_name };
   }
   return null;
 };
+
+/**
+ * A card has two sides, so a C side beside a linked A and B is that card opened
+ * like a book, as Ant-Man's giant form is. Every other lettered group is
+ * several cards.
+ */
+const isFoldOut = card => /^\d+c$/.test(card.code)
+  && byCode.has(card.code.replace(/c$/, 'a')) && reverseOf(byCode.get(card.code.replace(/c$/, 'a'))) !== null;
+
+/** The size an image shows at, as some files are stored turned. */
+const sizeOf = async id => {
+  const response = await fetch(`${IMAGES}${id}.jpg`);
+  if (!response.ok) throw new Error(`The image of ${id} answered ${response.status}`);
+  const { autoOrient: { width, height } } = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+  // An ordinary card is about 710 by 1030; one opened out has that as its short edge.
+  if (Math.min(width, height) < 900) throw new Error(`${id} is ${width} by ${height}, too small for a card opened out`);
+  return { width, height };
+};
+
+/** Opened sides by card number. Only the image tells which way a card opens. */
+const foldOuts = {};
+for (const card of source.filter(isFoldOut).sort((a, b) => (a.code < b.code ? -1 : 1))) {
+  foldOuts[card.code.slice(0, -1)] = { name: card.name, ...await sizeOf(idOf(card)) };
+}
 
 const heroSets = new Set(source.filter(card => card.type_code === 'hero').map(card => card.card_set_code));
 const belongsToHero = card => {
@@ -97,7 +123,7 @@ const compact = record => Object.fromEntries(
 );
 
 const cards = source
-  .filter(card => (DECK_ASPECTS.has(card.faction_code) || belongsToHero(card)) && !isReverse(card))
+  .filter(card => (DECK_ASPECTS.has(card.faction_code) || belongsToHero(card)) && !isReverse(card) && !isFoldOut(card))
   .map(card => {
     const id = idOf(card);
     const image = frontImage(id);
@@ -118,10 +144,13 @@ const cards = source
       limit: card.deck_limit,
       unique: card.is_unique,
       permanent: card.permanent,
+      // The keyword stands alone; "Setup: Put..." is an instruction.
+      setup: /(^|\n|\. ?)Setup\./.test((card.text ?? '').replace(/<[^>]*>/g, '')),
       reprintOf: card.duplicate_of_code?.toUpperCase(),
       image: image === id ? undefined : image,
       back: reverse?.image,
       backName: reverse && reverse.name !== card.name ? reverse.name : undefined,
+      backType: reverse && reverse.type !== card.type_name ? reverse.type : undefined,
     });
   })
   .sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -165,6 +194,7 @@ const json = `{"newestPack":${JSON.stringify(newest.pack_name)},
 "packs":${JSON.stringify(packs)},
 "copies":${JSON.stringify(copies)},
 "separateSides":${JSON.stringify(separateSides)},
+"foldOuts":${JSON.stringify(foldOuts)},
 "cards":[
 ${cards.map(card => JSON.stringify(card)).join(',\n')}
 ]}

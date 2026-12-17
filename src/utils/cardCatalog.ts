@@ -25,25 +25,40 @@ export interface CatalogCard {
   limit: number | null;
   unique: boolean;
   permanent: boolean;
+  /** Has the Setup keyword, so it starts in play even though a deck lists it. */
+  setup: boolean;
   /** The original card this one reprints. */
   reprintOf: string | null;
   /** Cerebro image IDs. */
   image: string;
   back: string | null;
   backName: string | null;
+  /** The back's card type, when it differs from the front's. */
+  backType: string | null;
 }
 
 type RawCard = Partial<CatalogCard> & Pick<CatalogCard, 'id' | 'name' | 'type' | 'aspect'>;
 
 const CARDS: readonly CatalogCard[] = (raw.cards as RawCard[]).map(card => ({
   subname: '', cost: null, resources: '', traits: [], set: null, extraDeckFor: null, copies: 1, limit: null,
-  unique: false, permanent: false, reprintOf: null, image: card.id, back: null, backName: null,
+  unique: false, permanent: false, setup: false, reprintOf: null, image: card.id, back: null, backName: null, backType: null,
   ...card,
 }));
 
 const BY_ID = new Map(CARDS.map(card => [card.id, card]));
 const COPIES = new Map(Object.entries(raw.copies as Record<string, number>));
 const SEPARATE_SIDES = new Set<string>(raw.separateSides);
+
+/** The side a card shows once it is opened like a book, with its image's size in pixels. */
+export interface FoldOut { id: string; name: string; width: number; height: number }
+
+const FOLD_OUTS = new Map(Object.entries(raw.foldOuts as Record<string, Omit<FoldOut, 'id'>>));
+
+/** The third side of the card with this number, as Ant-Man's giant form is, or `null` for an ordinary card. */
+export const foldOutOf = (number: string): FoldOut | null => {
+  const side = FOLD_OUTS.get(number);
+  return side ? { id: `${number}C`, ...side } : null;
+};
 
 /** The newest product in the catalog, shown so a missing new card is explicable. */
 export const NEWEST_PACK: string = raw.newestPack;
@@ -63,7 +78,11 @@ export const copiesOfPrinting = (printingId: string): number => COPIES.get(print
 /** Whether `<number>A` and `<number>B` are two sides of one card rather than two cards. */
 export const sidesAreOneCard = (number: string): boolean => !SEPARATE_SIDES.has(number);
 
-export const isPermanent = (id: string): boolean => catalogCard(id)?.permanent ?? false;
+/** Whether a card starts beside the deck: it is Permanent or has the Setup keyword. */
+export const startsAside = (id: string): boolean => {
+  const card = catalogCard(id);
+  return card !== null && (card.permanent || card.setup);
+};
 
 const deckAspects = new Set<string>([...ASPECTS, BASIC]);
 
@@ -120,6 +139,14 @@ export const catalogCardsNamed = (name: string): CatalogCard[] => BY_NAME.get(no
 
 /** Product names to the first two digits of their card codes. */
 const PACKS = new Map(Object.entries(raw.packs as Record<string, string[]>).map(([name, codes]) => [normalizeSearchText(name), codes]));
+
+/** The hero a `Name (Pack)` line means, or `null`. */
+export const heroInPack = (name: string, pack: string): Hero | null => {
+  const codes = PACKS.get(normalizeSearchText(pack)) ?? [];
+  const key = normalizeSearchText(name);
+  return HEROES.find(hero => hero.setAside.some(card => card.type === 'Hero'
+    && normalizeSearchText(card.name) === key && codes.includes(card.id.slice(0, 2)))) ?? null;
+};
 
 /**
  * The deck cards with this name printed in this pack, as originals; a reprint

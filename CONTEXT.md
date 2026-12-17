@@ -50,7 +50,7 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - `src/play/table.ts` — the play area's state. Every change goes through `applyAction`; a randomized test
   proves no action loses or duplicates a card. `importCards.ts` turns a page, deck, or list into piles.
 - `src/play/encounterLink.ts`, `src/utils/encounter.ts` — the `/encounter` page's link and selection rules. The address
-  is the only copy of the selection. `sets` becomes one encounter deck; `aside` holds the villain's required sets, in their own piles.
+  is the only copy of the selection. `sets` becomes one encounter deck; `aside` holds the villains' required sets, in their own piles.
 - `src/pages/api/browse/merlin/[pack].ts` — one community set for `/play`, as Merlin blocks browser calls.
 - `src/globals.css` — the color, spacing, and type tokens. Use them instead of raw values;
   `src/utils/contrast.ts` mirrors the colors and its test fails if they differ.

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseMarvelCdbDeck } from '@/api/marvelcdb';
 import raw from '@/data/card-catalog.json';
+import { EMPTY_DECK } from '@/deck/deck';
 import { readDecklist } from '@/deck/deckText';
+import { formatMarvelCdbText } from '@/deck/marvelCdbText';
 import { HEROES, catalogCard } from '@/utils/cardCatalog';
-import { cardCount, mergeEntries, parseImportLink, pilesForHero, pilesFromMarvelCdb } from './importCards';
+import { cardCount, mergeEntries, parseImportLink, pilesForHero, pilesFromDeck, pilesFromMarvelCdb } from './importCards';
 
 /** Deck 1306575 as MarvelCDB exported it and as its API returned it, 2026-12-16. */
 const TEXT = `Iron Fist - Punch
@@ -89,6 +91,53 @@ describe('a MarvelCDB deck', () => {
     expect(heroId).toBe(hero.id);
     expect(entries.map(({ card, copies }) => [card.id, copies]).sort())
       .toEqual(mergeEntries(hero.kit.map(card => ({ card, copies: card.copies }))).map(({ card, copies }) => [card.id, copies]).sort());
+  });
+
+  it.each(HEROES.map(hero => [hero.label, hero] as const))('reads back the deckbuilder\'s own text for %s', (_, hero) => {
+    const { heroId, entries } = fromText(formatMarvelCdbText({ ...EMPTY_DECK, heroId: hero.id, cards: { '01084': 1 } }).text);
+    expect(heroId).toBe(hero.id);
+    // Two of Black Panther's cards and others are missing from the text, as MarvelCDB cannot read them.
+    const sorted = (payload: ReturnType<typeof pilesForHero>) => payload.piles.map(pile => pile.cards.map(({ code }) => code).sort());
+    expect(sorted(pilesForHero(heroId, entries))).toEqual(sorted(pilesFromDeck({ ...EMPTY_DECK, heroId: hero.id, cards: { '01084': 1 } })));
+  });
+
+  it('reads a whole deck copied from the deckbuilder', () => {
+    const { heroId, entries } = fromText(`Angel (Angel)
+1x Psylocke (Angel)
+2x Adaptive Plumage (Angel)
+2x Aerial Agility (Angel)
+2x Metamorphosis (Angel)
+2x Natural Flight (Angel)
+2x Razor Dive (Angel)
+2x Avian Anatomy (Angel)
+1x Worthington Industries (Angel)
+1x Techno-Organic Wings (Angel)
+3x Ever Vigilant (Star-Lord)
+1x Professor X (Mutant Genesis)
+1x X-Mansion (Mutant Genesis)
+1x Forge (Storm)
+3x Aerial Intervention (Angel)
+1x Angel's Aerie (Angel)
+1x Cannonball (Angel)
+3x The Power of Flight (Angel)
+1x Soaring Acrobatics (Angel)
+3x Riposte (Nightcrawler)
+1x Dr. Sinclair (Silk)
+1x Hidden Base (Civil War)
+2x Defensive Conditioning (Civil War)
+3x Disarming Defense (Wonder Man)`);
+    expect(heroId).toBe('angel');
+    const { piles } = pilesForHero(heroId, entries);
+    expect(piles[0].cards).toEqual([{ code: 'official:42001A', faceUp: false }]);
+    expect(piles.find(pile => pile.deck)?.cards).toHaveLength(40);
+  });
+
+  it('takes only a first line with a hero\'s own pack and no count for the hero', () => {
+    expect(readDecklist('Wasp (Wasp)\n1x Psylocke (Angel)')).toMatchObject({ heroId: 'wsp', lines: [{ name: 'Psylocke (Angel)' }, ...Array(9).fill({})] });
+    // Wasp from Ant-Man's pack is an ally, as is one with a count.
+    for (const text of ['Wasp (Ant-Man)', '1x Wasp (Ant-Man)']) {
+      expect(readDecklist(text)).toMatchObject({ heroId: null, lines: [{ matches: [{ id: '12002' }] }] });
+    }
   });
 
   it('reads a list copied without its header, and still never guesses', () => {
