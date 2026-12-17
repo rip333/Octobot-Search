@@ -33,3 +33,8 @@ export const isCardClassification = (value: string): boolean =>
 
 export const isCardType = (value: string): boolean =>
   (CARD_TYPES as readonly string[]).includes(value);
+
+/** Printed type names, spelled as Cerebro and the card catalog spell them. */
+export const IDENTITY_TYPES: ReadonlySet<string> = new Set(['Hero', 'Alter-Ego']);
+export const VILLAIN_TYPES: ReadonlySet<string> = new Set(['Villain', 'Leader']);
+export const MAIN_SCHEME = 'Main Scheme';

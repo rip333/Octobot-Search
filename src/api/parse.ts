@@ -52,6 +52,47 @@ export const withoutUndefined = <T extends object>(value: T): T => {
   return result as T;
 };
 
+type ErrorClass = new (message: string) => Error;
+
+/**
+ * Parses every entry of an upstream array. A bad entry fails the whole list, and
+ * the error names its index but never its contents.
+ */
+export const parseEach = <T>(
+  value: unknown,
+  { item, source }: { item: string; source: string },
+  parseItem: (record: UnknownRecord) => T,
+  Failure: ErrorClass = UpstreamDataError,
+): T[] => {
+  if (!Array.isArray(value)) throw new Failure(`Expected a ${item.toLowerCase()} array from ${source}.`);
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) throw new Failure(`${item} at index ${index} is not an object.`);
+    try {
+      return parseItem(entry);
+    } catch (error) {
+      if (error instanceof UpstreamDataError) throw new Failure(`${item} at index ${index}: ${error.message}`);
+      throw error;
+    }
+  });
+};
+
+/** Applies a narrow schema to one transport result. A schema failure becomes `invalid`; other outcomes pass through. */
+export const parseUpstream = <T>(
+  endpoint: string,
+  raw: UpstreamResult<unknown>,
+  parse: (value: unknown) => T,
+): UpstreamResult<T> => {
+  if (raw.status !== 'success') return raw;
+
+  try {
+    return { status: 'success', data: parse(raw.data) };
+  } catch (error) {
+    const reason = error instanceof UpstreamDataError ? error.message : 'unparseable response';
+    console.error(`[upstream ${endpoint}] invalid payload: ${reason}`);
+    return { status: 'invalid', reason: `${endpoint}: ${reason}` };
+  }
+};
+
 /**
  * Applies a narrow schema to a transport result. Transport outcomes other than
  * `success` pass through untouched; a schema failure becomes `invalid` with a
@@ -62,13 +103,6 @@ export const parseUpstreamList = <T>(
   raw: UpstreamResult<unknown>,
   parse: (value: unknown) => T[],
 ): UpstreamResult<T[]> => {
-  if (raw.status !== 'success') return raw;
-
-  try {
-    return listResult(parse(raw.data));
-  } catch (error) {
-    const reason = error instanceof UpstreamDataError ? error.message : 'unparseable response';
-    console.error(`[upstream ${endpoint}] invalid payload: ${reason}`);
-    return { status: 'invalid', reason: `${endpoint}: ${reason}` };
-  }
+  const parsed = parseUpstream(endpoint, raw, parse);
+  return parsed.status === 'success' ? listResult(parsed.data) : parsed;
 };
