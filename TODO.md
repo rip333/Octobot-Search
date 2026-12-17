@@ -504,7 +504,7 @@ Rationale, dated vendor sources and owner guidance:
 
 ## Queued maintenance - measured performance audit
 
-**Status:** Audit completed 2026-12-15; results and the recommended follow-up are in `docs/archive/PERFORMANCE_AUDIT.md`.
+**Status:** Audit completed 2026-12-15; results and the recommended follow-up are in the portfolio vault: `obsidian/Octobot/Plans/Search Performance Audit 2026-12-15.md`.
 The owner requested this adapted audit after evaluating a generic pre-release performance checklist.
 Do not displace the current active slice or treat all checklist suggestions as required changes.
 
