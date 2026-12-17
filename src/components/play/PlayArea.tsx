@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, use
 import { readStored, writeStored } from '@/utils/browserStorage';
 import {
   ACCELERATION, Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Counter, Destination, FIRST_PLAYER, HEALTH, Rotation, STACK_DISTANCE, STATUS_CARDS, Stack, Table, cardBack,
-  counterKind, counterPosition, findPile,
+  counterKind, counterPosition,
   historyReducer, isArtTurned, isLandscapeStack, openCounterSpot, parseTable, shuffledPile, startHistory, startingValue, topCard, turned, visibleSide,
 } from '@/play/table';
 import { NEWEST_PACK } from '@/utils/cardCatalog';
@@ -509,8 +509,9 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   /* ---------- Keyboard ---------- */
 
+  /** Into the hand being shown. A hand has no deck of its own, so without a pile nothing is drawn. */
   const drawFrom = (stackId: string | undefined, count: number) => {
-    const stack = (stackId && table.stacks.find(({ id }) => id === stackId)) || findPile(table, table.activeHand, 'deck');
+    const stack = table.stacks.find(({ id }) => id === stackId);
     if (stack) act({ type: 'moveCards', cardIds: topFirst(stack).slice(0, count), to: { kind: 'hand', hand: table.activeHand } });
   };
 
@@ -809,7 +810,6 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
             const { left, top } = element.getBoundingClientRect();
             setMenu({ kind: 'hand', cardId, x: left, y: top });
           }}
-          onDraw={() => drawFrom(undefined, 1)}
           seed={randomSeed}
         />
         <details className={styles.help}>
@@ -824,7 +824,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
             <li>There is one first player token, so adding it again moves it.</li>
             <li>A status card hangs below the card you drop it on. Click it, or hold Alt, to read it.</li>
             <li>Right-click or long-press a card, or press Enter, for every action.</li>
-            <li>F flips, and Q and E turn, even while you hold a card or pile. Delete sends cards to the trash, and the Trash button gets them back. R shuffles. 1 to 9 draws. Arrows move. Hold Alt to enlarge.</li>
+            <li>F flips, and Q and E turn, even while you hold a card or pile. Delete sends cards to the trash, and the Trash button gets them back. R shuffles. 1 to 9 draws that many from the pile you point at. Arrows move. Hold Alt to enlarge.</li>
             <li>Shift+1 to Shift+5 switches hands. Ctrl+Z undoes.</li>
           </ul>
           <p>Decklists know cards through {NEWEST_PACK}.</p>

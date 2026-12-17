@@ -19,6 +19,11 @@ const addCards = async (page: Page, text: string) => {
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByText(/^Added \d+ card/)).toBeVisible();
 };
+/** The top card of the first hand's deck, into the hand being shown. */
+const draw = async (page: Page) => {
+  await stack(page, /^Hand 1 deck/).focus();
+  await page.keyboard.press('1');
+};
 const middle = async (locator: Locator) => {
   const box = (await locator.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -297,7 +302,7 @@ for (const [width, height] of [[1440, 900], [1366, 768], [1024, 700]]) {
     await page.setViewportSize({ width, height });
     await page.goto('/play');
     await addCards(page, COLLECTION);
-    await page.getByRole('button', { name: 'Draw a card' }).click();
+    await draw(page);
     const table = (await page.locator('[data-surface]').boundingBox())!;
     expect(table.height / height).toBeGreaterThan(0.85);
     expect(table.width / width).toBeGreaterThan(0.65);
@@ -592,7 +597,7 @@ test.describe('turning what is held', () => {
   test('turns a card from the hand, which lands turned and returns upright', async ({ page }) => {
     await page.goto('/play');
     await addCards(page, '3x Haymaker\n3x Energy');
-    await page.getByRole('button', { name: 'Draw a card' }).click();
+    await draw(page);
     const inHand = page.locator('[data-hand-card]');
     for (const early of [false, true]) {
       await hold(page, inHand, 130, 150, ['e'], { early });
@@ -647,7 +652,7 @@ test('F flips what is being dragged, as part of the same undo', async ({ page })
   await expect(stack(page, /^Hand 1 deck 6 cards, Face-down player card$/)).toBeVisible();
 
   // A card from the hand starts face up, so it lands face down.
-  await page.getByRole('button', { name: 'Draw a card' }).click();
+  await draw(page);
   await carry(page.locator('[data-hand-card]'), 130, 150);
   await expect(stack(page, /^Face-down player card$/)).toHaveCount(1);
   await expect(page.locator('[data-hand-card]')).toHaveCount(0);
@@ -708,7 +713,7 @@ test.describe('the trash', () => {
     await page.locator('#add-cards').fill('');
 
     // The hand card under the pointer, though the deck was the last thing clicked. A second press finds nothing.
-    await page.getByRole('button', { name: 'Draw a card' }).click();
+    await draw(page);
     await deck.click();
     await inHand.hover();
     await page.keyboard.press('Delete');
@@ -825,11 +830,23 @@ test('a card image is shown whole, with nothing trimmed and no bars, wherever it
   await page.keyboard.up('Alt');
 });
 
+test('cards are only drawn from a pile the player chooses', async ({ page }) => {
+  await page.goto('/play');
+  await addCards(page, '3x Haymaker\n3x Energy');
+  await expect(page.getByRole('button', { name: /^Draw/ })).toHaveCount(0);
+  await page.locator('#add-cards').blur();
+  await page.keyboard.press('2');
+  await expect(page.locator('[data-hand-card]')).toHaveCount(0);
+  await stack(page, /^Hand 1 deck 6 cards/).hover();
+  await page.keyboard.press('2');
+  await expect(page.locator('[data-hand-card]')).toHaveCount(2);
+});
+
 test('a discard pile stays upright under a sideways card, until it is turned', async ({ page }) => {
   await page.goto('/play');
   await addCards(page, '1x Haymaker\n1x Keep Up the Pressure');
-  await page.getByRole('button', { name: 'Draw a card' }).click();
-  await page.getByRole('button', { name: 'Draw a card' }).click();
+  await draw(page);
+  await draw(page);
   const discard = async (name: string) => {
     await page.locator('[data-hand-card]').and(page.getByLabel(name)).click();
     await page.getByRole('dialog', { name: 'Card actions' }).getByRole('button', { name: 'Discard' }).click();
@@ -1139,7 +1156,7 @@ test('a large hand scrolls inside the panel instead of growing the page', async 
   await page.keyboard.press('3');
   await expect(page.locator('[data-hand-card]')).toHaveCount(12);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(768);
-  await expect(page.getByRole('button', { name: 'Draw a card' })).toBeInViewport();
+  await expect(handTab(page, /^Hand 1 \(12\)$/)).toBeInViewport();
   await expect(palette(page, 'Damage counter')).toBeInViewport();
   const hand = await page.getByRole('list', { name: 'Hand 1' }).evaluate(list => [list.scrollHeight > list.clientHeight, list.clientHeight > 200]);
   expect(hand).toEqual([true, true]);
@@ -1168,7 +1185,7 @@ for (const path of ['/deckbuilder', '/play']) {
     await page.goto(path);
     if (path === '/play') {
       await addCards(page, COLLECTION);
-      await page.getByRole('button', { name: 'Draw a card' }).click();
+      await draw(page);
       for (const name of ['Damage counter', 'Threat counter', 'All purpose counter', 'Acceleration counter', 'First player token', 'Health tracker', 'Stunned status card']) await palette(page, name).click();
     } else {
       await page.getByRole('combobox', { name: 'Hero' }).selectOption('spider_man');

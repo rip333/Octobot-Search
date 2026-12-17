@@ -9,13 +9,11 @@ interface HandTrayProps {
   onAction: (action: Action) => void;
   onSwitch: (hand: number) => void;
   onOpenCard: (cardId: string, element: HTMLElement) => void;
-  onDraw: () => void;
   seed: () => number;
 }
 
-const HandTray: React.FC<HandTrayProps> = ({ table, draggedCardId, onAction, onSwitch, onOpenCard, onDraw, seed }) => {
+const HandTray: React.FC<HandTrayProps> = ({ table, draggedCardId, onAction, onSwitch, onOpenCard, seed }) => {
   const { hands, activeHand } = table;
-  const hasDeck = findPile(table, activeHand, 'deck') !== undefined;
   const hasDiscard = findPile(table, activeHand, 'discard') !== undefined;
 
   return (
@@ -38,13 +36,12 @@ const HandTray: React.FC<HandTrayProps> = ({ table, draggedCardId, onAction, onS
             <button type="button" aria-label={`Remove hand ${hands.length}`} onClick={() => onAction({ type: 'removeHand' })}>−</button>
           )}
         </div>
-        {hasDeck && <button type="button" onClick={onDraw}>Draw a card</button>}
         {hasDiscard && (
           <button type="button" onClick={() => onAction({ type: 'reshuffle', owner: activeHand, seed: seed() })}>Shuffle discard into deck</button>
         )}
       </div>
       {hands[activeHand].length === 0
-        ? <p className={styles.emptyHand}>Hand {activeHand + 1} is empty. Draw, or drag cards here.</p>
+        ? <p className={styles.emptyHand}>Hand {activeHand + 1} is empty. Drag cards here.</p>
         : (
           <ul className={styles.hand} aria-label={`Hand ${activeHand + 1}`}>
             {hands[activeHand].map(card => {
