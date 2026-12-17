@@ -8,7 +8,16 @@ Differences from this plan, as built:
 - The catalog holds player cards, hero kits and copy counts only, not every encounter card. It is about 50 KB
   compressed. Cerebro supplies encounter cards at import time.
 - Player and encounter cards from one import land in separate piles, because discards follow the owner.
-- Hero permanents are also placed beside the deck, and the hero starts in alter-ego form.
+- Setup, Permanent and two-sided cards are also placed beside the deck, face up, each in its own spot; more than
+  eight in one import share a pile (owner decision, 2026-12-16). The hero starts in alter-ego form.
+- Six cards open like a book: Ant-Man, Wasp, Angel, and En Sabah Nur's three Apocalypse stages. A C side beside a
+  linked A and B is always that card opened (owner, 2026-12-16). The build script measures its image, because only
+  the image tells which way it opens: Archangel is wide, the rest are tall. Each is one card on the table. Flip goes
+  through all three forms, the menu names each, and the card closes when it enters a hand or another pile.
+- The play area also reads the deckbuilder's own MarvelCDB text. Its first line names the hero, and the hero's own
+  cards that MarvelCDB's import cannot reach are put back.
+- An encounter can have several villains (owner, 2026-12-16), because *Fear No Evil* plays an underling with a
+  scenario. Each set keeps its own villain and main scheme piles, with one encounter deck.
 - The export lists only the chosen cards, not the hero's own. Confirm this in the format check.
 - Turning is in the menu and on Q and E. Double-click was dropped because it conflicts with selecting.
 - Only the last hand can be removed, and only when it holds and owns no cards.
@@ -66,7 +75,7 @@ A script joins Cerebro and MarvelCDB into a committed file, `src/data/card-catal
   is running the script after each new release. Measured without rules text, all 4,701 records are about
   890 KB, or 92 KB compressed.
 - **Fields:** code, name, subname, type, aspect, cost, resources, traits, set, pack, quantity,
-  deck limit, duplicate codes, unique, permanent, and front/back image IDs. No rules text.
+  deck limit, duplicate codes, unique, permanent, setup, and front/back image IDs. No rules text.
 - **Loading:** only the two new pages import it, so other pages do not grow.
 - **Failure:** the script stops on an unexplained unmatched card instead of dropping it.
 - **Images:** move the image ID logic out of `CardImage.tsx` into a shared pure function. Both features
@@ -176,7 +185,7 @@ How an import lands:
 - Each import becomes one stack, ready to shuffle.
 - Identities, villains and main schemes are placed face up beside it, because they never belong in a
   deck. This is the only automatic sorting.
-- The A and B sides of a card become one two-sided card.
+- The A and B sides of a card become one two-sided card, with a C side when the card opens.
 - Before adding more than 250 cards, it asks for confirmation. The largest pack measured has 209.
 - Importing adds to the table. "Clear table" is separate and can be undone.
 
@@ -224,7 +233,7 @@ Implementation notes:
 
 | Action | Key | Mouse or touch |
 | --- | --- | --- |
-| Flip | F | Menu |
+| Flip, or the next form of a card that opens | F | Menu |
 | Rotate 90 degrees | Q / E | Double-click, menu |
 | Shuffle | R | Menu |
 | Draw that many | 1-9 | Menu |

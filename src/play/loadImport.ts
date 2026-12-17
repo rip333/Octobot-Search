@@ -38,9 +38,9 @@ const loadMerlinSet = async (pack: string, signal: AbortSignal): Promise<MerlinS
 };
 
 const loadCard = async (id: string, signal: AbortSignal): Promise<ImportPayload> => {
-  // Ask for both sides so a two-sided card arrives whole.
+  // Ask for every side so the card arrives whole.
   const number = id.replace(/[A-Z]$/, '');
-  const ids = Array.from(new Set([id, number, `${number}A`, `${number}B`]));
+  const ids = Array.from(new Set([id, number, `${number}A`, `${number}B`, `${number}C`]));
   const query = serializeCerebroQuery(all(any(...ids.map(value => predicate('id', value))), OFFICIAL_ONLY));
   const found = cardsOrThrow(await fetchCerebroCards(query, signal)).filter(card => ids.includes(card.Id.toUpperCase()));
 

@@ -12,11 +12,9 @@ interface CardImageProps {
   priority?: boolean;
 }
 
-/** Card stock comes in exactly two orientations; both are known before render. */
+/** Nearly every card's orientation is known from its type before render. */
 const PORTRAIT = { width: 365, height: 515 };
 const LANDSCAPE = { width: 515, height: 365 };
-
-const isLandscape = (card: Card): boolean => isLandscapeType(card.Type);
 
 const CardImage: React.FC<CardImageProps> = ({ card, artificialId, showBack = false, priority = false }) => {
   // Remembering *which* URL failed rather than a bare flag means switching
@@ -24,8 +22,12 @@ const CardImage: React.FC<CardImageProps> = ({ card, artificialId, showBack = fa
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const source = cardImageSource(card, artificialId, showBack);
   const failed = failedUrl === source;
-  const { width, height } = isLandscape(card) ? LANDSCAPE : PORTRAIT;
-  const orientation = isLandscape(card) ? 'landscape' : 'portrait';
+  // A card that opens like a book can be wide whatever its type, and only its
+  // image tells. The frame changes for such a card alone; others never shift.
+  const [measured, setMeasured] = useState<{ source: string | null; landscape: boolean } | null>(null);
+  const landscape = measured?.source === source ? measured.landscape : isLandscapeType(card.Type);
+  const { width, height } = landscape ? LANDSCAPE : PORTRAIT;
+  const orientation = landscape ? 'landscape' : 'portrait';
 
   // Intrinsic dimensions are reserved either way, so a failed image does not
   // reflow everything below it.
@@ -48,8 +50,12 @@ const CardImage: React.FC<CardImageProps> = ({ card, artificialId, showBack = fa
         alt={card.Name}
         width={width}
         height={height}
-        sizes={isLandscape(card) ? '(max-width: 768px) 92vw, 515px' : '(max-width: 768px) 45vw, 365px'}
+        sizes={landscape ? '(max-width: 768px) 92vw, 515px' : '(max-width: 768px) 45vw, 365px'}
         priority={priority}
+        onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+          const isWide = naturalWidth > naturalHeight;
+          if (naturalWidth > 0 && naturalHeight > 0 && isWide !== landscape) setMeasured({ source, landscape: isWide });
+        }}
         onError={() => setFailedUrl(source)}
       />
     </div>

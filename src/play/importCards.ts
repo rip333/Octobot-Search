@@ -2,12 +2,12 @@ import type { MarvelCdbDeck, MarvelCdbDeckKind } from '@/api/marvelcdb';
 import { BrowseFilter, isCerebroCardId, parseBrowseRoute } from '@/api/routeParams';
 import { Deck, deckEntries } from '@/deck/deck';
 import { Card } from '@/models/Card';
-import { CatalogCard, HEROES, catalogCard, copiesOfPrinting, heroById, isPermanent, sidesAreOneCard } from '@/utils/cardCatalog';
+import { CatalogCard, HEROES, catalogCard, copiesOfPrinting, foldOutOf, heroById, sidesAreOneCard, startsAside } from '@/utils/cardCatalog';
 import { cardImageSource, officialImageSource } from '@/utils/cardImage';
 import { CardSortKey, deriveCardFacets, filterAndSortCards } from '@/utils/cardFilters';
 import { RouteQuery, filtersFromQuery } from '@/utils/filterQuery';
 import { EncounterSets, readEncounter } from './encounterLink';
-import { CardFace, CardSide, ImportPayload, ImportPile } from './table';
+import { CARD_HEIGHT, CardFace, CardSide, ImportPayload, ImportPile } from './table';
 
 /** Above this, the play area asks before adding. The largest official pack has 209 cards. */
 export const CONFIRM_ABOVE = 250;
@@ -70,35 +70,39 @@ export const parseImportLink = (text: string): ImportLink | 'unknown' | null => 
 
 /* ---------- Turning cards into piles ---------- */
 
-type Placement = 'identity' | 'permanent' | 'villain' | 'scheme' | 'deck';
-export interface PlayCard { code: string; face: CardFace; copies: number; side: 'player' | 'encounter'; placement: Placement }
+type Placement = 'identity' | 'villain' | 'scheme' | 'aside' | 'deck';
+export interface PlayCard { code: string; face: CardFace; copies: number; side: 'player' | 'encounter'; placement: Placement; /** Keeps the villains and main schemes of different sets in separate piles. */ set?: string }
 
-const placementOf = (type: string, permanent: boolean): Placement => {
+/** The Setup or Permanent keyword, as its own sentence. "Setup: Put..." is an instruction, not the keyword. */
+const hasAsideKeyword = (rules = ''): boolean => /(^|\n|\. ?)(Setup|Permanent)\./.test(rules.replace(/<[^>]*>/g, ''));
+
+const placementOf = (type: string, aside: boolean): Placement => {
   if (type === 'Hero' || type === 'Alter-Ego') return 'identity';
   if (type === 'Villain' || type === 'Leader') return 'villain';
   if (type === 'Main Scheme') return 'scheme';
-  return permanent ? 'permanent' : 'deck';
+  return aside ? 'aside' : 'deck';
 };
 
 export const cardCount = (payload: ImportPayload): number =>
   payload.piles.reduce((sum, pile) => sum + pile.cards.length, 0);
 
-/** More identities than this means a browse list, not a hero, so they share one pile. */
-const MAX_LOOSE_CARDS = 4;
+/** More than this means a browse list, not one game, so they share one pile. No official set has more than six cards set aside. */
+const MAX_LOOSE: Partial<Record<Placement, number>> = { identity: 4, aside: 8 };
 
 /**
- * Sorts cards into piles. Identities, permanents, villains and main schemes
- * start in play, so they are set beside the deck; player and encounter cards
- * are kept apart. Nothing else is arranged.
+ * Sorts cards into piles. Identities, villains, main schemes, and Setup,
+ * Permanent and two-sided cards are never shuffled in, so they are set beside
+ * the deck; player and encounter cards are kept apart. Nothing else is arranged.
  */
 export const buildPiles = (cards: PlayCard[]): ImportPayload => {
   const faces = Object.fromEntries(cards.map(card => [card.code, card.face]));
   const expand = (group: PlayCard[], faceUp: boolean) => group.flatMap(card =>
     Array.from({ length: card.copies }, () => ({
       code: card.code,
-      // A hero's game starts in alter-ego form.
-      faceUp: faceUp && card.face.back?.type !== 'Alter-Ego',
+      // No game starts in hero form. SP//dr's suit has no alter-ego: its other side is a support.
+      faceUp: faceUp && !(card.face.front.type === 'Hero' && card.face.back),
     })));
+  const bySet = (group: PlayCard[]) => Array.from(new Set(group.map(({ set }) => set)), set => group.filter(card => card.set === set));
 
   if (cards.length === 1) return { faces, piles: [{ side: cards[0].side, cards: expand(cards, true) }] };
 
@@ -106,31 +110,47 @@ export const buildPiles = (cards: PlayCard[]): ImportPayload => {
   for (const side of ['player', 'encounter'] as const) {
     const placed = (placement: Placement) => cards.filter(card => card.placement === placement && card.side === side);
 
-    for (const placement of ['identity', 'permanent', 'villain', 'scheme'] as const) {
+    for (const placement of ['identity', 'villain', 'scheme', 'aside'] as const) {
       const ready = expand(placed(placement), true);
-      const loose = (placement === 'identity' || placement === 'permanent') && ready.length <= MAX_LOOSE_CARDS;
-      piles.push(...(loose ? ready.map(card => ({ side, cards: [card] })) : [{ side, cards: ready }]));
+      const loose = ready.length <= (MAX_LOOSE[placement] ?? 0);
+      piles.push(...(loose ? ready.map(card => ({ side, cards: [card] }))
+        : placement === 'villain' || placement === 'scheme' ? bySet(placed(placement)).map(group => ({ side, cards: expand(group, true) }))
+          : [{ side, cards: ready }]));
     }
     piles.push({ side, cards: expand(placed('deck'), false), deck: true });
   }
   return { faces, piles: piles.filter(pile => pile.cards.length > 0) };
 };
 
-interface Sided { front: Card; back: Card | null }
+interface Sided { front: Card; back: Card | null; open?: Card }
 
-/** Joins the A and B sides Cerebro lists separately. */
+/** Whether a C side is the same card opened, rather than a card of its own. */
+const isOpenedSide = (card: Card, number: string) => card.Official && foldOutOf(number) !== null;
+
+/** Joins the A and B sides Cerebro lists separately, and the C side of a card that opens. */
 const pairSides = (cards: Card[]): Sided[] => {
   const byId = new Map(cards.map(card => [card.Id.toUpperCase(), card]));
   return cards.flatMap(card => {
-    const match = card.Id.toUpperCase().match(/^(.*\d)([AB])$/);
-    if (!match || (card.Official && !sidesAreOneCard(match[1]))) return [{ front: card, back: null }];
+    const match = card.Id.toUpperCase().match(/^(.*\d)([ABC])$/);
+    if (!match || (match[2] === 'C' && !isOpenedSide(card, match[1])) || (card.Official && !sidesAreOneCard(match[1]))) return [{ front: card, back: null }];
+    // Without its other sides, as in a filtered list, an opened side still shows.
+    if (match[2] === 'C') return byId.has(`${match[1]}A`) ? [] : [{ front: card, back: null }];
     if (match[2] === 'B') return byId.has(`${match[1]}A`) ? [] : [{ front: card, back: null }];
-    return [{ front: card, back: byId.get(`${match[1]}B`) ?? null }];
+    const open = isOpenedSide(card, match[1]) ? byId.get(`${match[1]}C`) : undefined;
+    return [{ front: card, back: byId.get(`${match[1]}B`) ?? null, ...(open ? { open } : {}) }];
   });
 };
 
 const sideOf = (card: Card, printingId?: string): CardSide =>
   ({ name: card.Name, type: card.Type, image: cardImageSource(card, printingId) });
+
+/** An opened card beside an ordinary one, whose image is 1030 pixels tall. */
+const openedSize = (number: string): CardSide['size'] => {
+  const foldOut = foldOutOf(number);
+  const units = (pixels: number) => Math.round((pixels * CARD_HEIGHT) / 1030);
+  return foldOut ? { width: units(foldOut.width), height: units(foldOut.height) } : undefined;
+};
+const numberOf = (id: string) => id.replace(/[A-Z]$/i, '');
 
 export interface PageSource {
   filter: BrowseFilter | 'search' | 'card';
@@ -149,14 +169,14 @@ export const cardsFromPage = (cards: Card[], source: PageSource): PlayCard[] => 
   const defaultSort: CardSortKey = source.searchText ? 'relevance' : 'id';
   const filters = filtersFromQuery(source.query ?? {}, deriveCardFacets(cards), defaultSort);
   const order = new Map(filterAndSortCards(cards, filters, source.searchText).map((card, index) => [card.Id, index]));
-  const rank = ({ front, back }: Sided) =>
-    Math.min(order.get(front.Id) ?? Infinity, (back && order.get(back.Id)) ?? Infinity);
+  const rank = ({ front, back, open }: Sided) =>
+    Math.min(...[front, back, open].map(side => (side && order.get(side.Id)) ?? Infinity));
   const prefix = (card: Card) => (source.filter === 'ms' ? 'merlin' : card.Official ? 'official' : 'community');
 
   return pairSides(cards)
     .filter(sided => rank(sided) < Infinity)
     .sort((a, b) => rank(a) - rank(b))
-    .map(({ front, back }) => {
+    .map(({ front, back, open }) => {
       // A set or pack page means the printing that belongs to it.
       const printing = front.Printings.find(candidate =>
         (source.filter === 'si' && candidate.SetId === source.type) || (source.filter === 'pi' && candidate.PackId === source.type));
@@ -167,10 +187,14 @@ export const cardsFromPage = (cards: Card[], source: PageSource): PlayCard[] => 
 
       return {
         code: `${prefix(front)}:${printingId ?? front.Id}`,
-        face: { front: sideOf(front, printingId), ...(backSide ? { back: backSide } : {}) },
+        face: {
+          front: sideOf(front, printingId),
+          ...(backSide ? { back: backSide } : {}),
+          ...(open ? { open: { ...sideOf(open), size: openedSize(numberOf(open.Id)) } } : {}),
+        },
         copies: source.copies?.[front.Id] ?? (printingId ? copiesOfPrinting(printingId) : 1),
         side: front.Classification === 'Encounter' ? 'encounter' : 'player',
-        placement: placementOf(front.Type, front.Official && isPermanent(front.Id)),
+        placement: placementOf(front.Type, backSide !== undefined || hasAsideKeyword(front.Rules) || (front.Official && startsAside(front.Id))),
       };
     });
 };
@@ -192,7 +216,7 @@ const withGroupsAside = (main: ImportPayload, groups: PlayCard[][]): ImportPaylo
 export const pilesFromEncounter = (cards: Card[], { sets, aside }: EncounterSets): ImportPayload | null => {
   const cardsOfSet = (id: string) => cardsFromPage(
     cards.filter(card => card.Printings.some(({ SetId }) => SetId === id)), { filter: 'si', type: id });
-  const [main, others] = [sets.map(cardsOfSet), aside.map(cardsOfSet)];
+  const [main, others] = [sets.map(set => cardsOfSet(set).map(card => ({ ...card, set }))), aside.map(cardsOfSet)];
   if ([...main, ...others].some(group => group.length === 0)) return null;
   return withGroupsAside(buildPiles(main.flat()), others);
 };
@@ -200,7 +224,7 @@ export const pilesFromEncounter = (cards: Card[], { sets, aside }: EncounterSets
 /* ---------- Decks and decklists ---------- */
 
 const fromCatalog = (card: CatalogCard, copies: number): PlayCard => {
-  const isHero = card.type === 'Hero' && card.back !== null && /^\d+A$/.test(card.id) && card.set !== 'spdr';
+  const open = card.back === null ? null : foldOutOf(numberOf(card.id));
   return {
     code: `official:${card.id}`,
     face: {
@@ -208,14 +232,17 @@ const fromCatalog = (card: CatalogCard, copies: number): PlayCard => {
       ...(card.back ? {
         back: {
           name: card.backName ?? card.name,
-          type: isHero ? 'Alter-Ego' : card.type,
+          type: card.backType ?? card.type,
           image: officialImageSource(card.back),
         },
+      } : {}),
+      ...(open ? {
+        open: { name: open.name, type: card.type, image: officialImageSource(open.id), size: openedSize(numberOf(card.id)) },
       } : {}),
     },
     copies,
     side: card.aspect === 'Encounter' ? 'encounter' : 'player',
-    placement: placementOf(card.type, card.permanent),
+    placement: placementOf(card.type, card.back !== null || card.permanent || card.setup),
   };
 };
 

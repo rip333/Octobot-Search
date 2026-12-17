@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ACCELERATION, Action, CARD_HEIGHT, COUNTER_TYPES, FIRST_PLAYER, HEALTH, Owner, STATUS_CARDS, Stack, Table, findPile, openCounterSpot, startingValue, topCard,
+  ACCELERATION, Action, CARD_HEIGHT, COUNTER_TYPES, FIRST_PLAYER, Form, HEALTH, Owner, STATUS_CARDS, Stack, Table, canChangeForm, findPile, formOf, openCounterSpot, startingValue, topCard,
   visibleSide,
 } from '@/play/table';
 import styles from './PlayArea.module.css';
@@ -94,11 +94,20 @@ const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnla
     const counter = (name: string, value: number | null): Action => ({
       type: 'addCounter', label: name, value, stackId: stacks[0].id, ...openCounterSpot(table, stacks[0].x, stacks[0].y),
     });
+    const formButtons = (stack: Stack) => {
+      const face = table.faces[topCard(stack).code];
+      return (['back', 'front', 'open'] as Form[]).map(form => {
+        const side = face[form];
+        return side && form !== formOf(topCard(stack)) && button(
+          `Show ${side.name}${form === 'open' ? ', opened' : ''}`, { type: 'showForm', stackId: stack.id, form });
+      });
+    };
     const take = (amount: number) => pile ? topFirst(pile).slice(0, amount) : [];
 
     return (
       <>
         {button('Flip', { type: 'flip', stackIds: ids })}
+        {single && canChangeForm(table, single) && formButtons(single)}
         {button('Turn right', { type: 'rotate', stackIds: ids, by: 90 })}
         {button('Turn left', { type: 'rotate', stackIds: ids, by: -90 })}
         {single && visibleSide(table, topCard(single)) && button('Enlarge', () => onEnlarge(topCard(single).id))}

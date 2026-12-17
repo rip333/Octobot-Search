@@ -11,11 +11,15 @@ test('an encounter is picked, copied, reopened, and played', async ({ page, cont
   const villain = page.getByRole('button', { name: 'Set 2', exact: true });
   await expect(summary.getByRole('button', { name: 'Copy link' })).toBeDisabled();
 
-  // One villain at a time.
-  await page.getByRole('button', { name: 'Set 5', exact: true }).click();
+  // Several villains at a time, and each can be taken out again.
+  const other = page.getByRole('button', { name: 'Set 5', exact: true });
+  await other.click();
   await villain.click();
+  await expect(summary.getByRole('heading', { name: 'Set 5 + Set 2' })).toBeVisible();
+  await expect(other).toHaveAttribute('aria-pressed', 'true');
+  await summary.getByRole('button', { name: 'Remove Set 5' }).click();
   await expect(villain).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Set 5', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(other).toHaveAttribute('aria-pressed', 'false');
 
   // Its required set comes along and cannot be turned off.
   const required = page.getByRole('button', { name: 'Set 3 Required' });

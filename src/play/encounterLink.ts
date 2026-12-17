@@ -5,9 +5,9 @@ import type { RouteQuery } from '@/utils/filterQuery';
 export const MAX_ENCOUNTER_SETS = 40;
 
 export interface EncounterSets {
-  /** Villain first, then modular sets: dealt as the villain, schemes and one encounter deck. */
+  /** Villains first, then modular sets: dealt as each villain, its schemes, and one encounter deck. */
   sets: string[];
-  /** Sets the villain requires. Scenarios use them differently, so each keeps its own piles. */
+  /** Sets the villains require. Scenarios use them differently, so each keeps its own piles. */
   aside: string[];
 }
 

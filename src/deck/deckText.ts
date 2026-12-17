@@ -1,4 +1,4 @@
-import { CatalogCard, HEROES, catalogCardsInPack, catalogCardsNamed } from '@/utils/cardCatalog';
+import { CatalogCard, HEROES, Hero, catalogCardsInPack, catalogCardsNamed, heroInPack } from '@/utils/cardCatalog';
 import { normalizeSearchText } from '@/utils/searchText';
 import { Deck, DeckEntry, deckEntries } from './deck';
 
@@ -36,12 +36,14 @@ const MAX_LINES = 200;
 const HEADING = /^(allies|ally|events?|upgrades?|supports?|resources?|player side schemes?|side schemes?|permanents?)$/i;
 const LINE = /^(?:(\d{1,2})\s*[x×]?\s+)?(.+)$/i;
 
+const NAME_AND_PACK = /^(.+?)\s*\(([^()]+)\)$/;
+
 /** Matches a name exactly, then `Name (Pack)` as MarvelCDB writes it, then `Name (Subname)`. Never guesses between cards. */
 const matchName = (name: string): CatalogCard[] => {
   const exact = catalogCardsNamed(name);
   if (exact.length > 0) return exact;
 
-  const parts = name.match(/^(.+?)\s*\(([^()]+)\)$/);
+  const parts = name.match(NAME_AND_PACK);
   if (!parts) return [];
   const inPack = catalogCardsInPack(parts[1], parts[2]);
   if (inPack?.length) return inPack;
@@ -62,7 +64,7 @@ const settleRepeats = (lines: DecklistLine[]): DecklistLine[] => lines.map(line 
 
 export interface Decklist {
   lines: DecklistLine[];
-  /** The hero a MarvelCDB export names above its cards, when there is no doubt which. */
+  /** The hero named above the cards, when there is no doubt which. */
   heroId: string | null;
 }
 
@@ -76,15 +78,33 @@ const heroNamed = (name: string, lines: DecklistLine[]): string | null => {
 };
 
 /**
- * Reads a pasted decklist for the play area: plain `3x Drop Kick` lines, or a
+ * MarvelCDB's import cannot reach a card that shares its name and pack with an
+ * earlier one, so the deckbuilder leaves some of a hero's own cards out of its
+ * text. A hero always brings all of them, so they are put back.
+ */
+const withWholeKit = (lines: DecklistLine[], { kit }: Hero): DecklistLine[] => {
+  const settled = lines.map(line => {
+    const own = line.matches.length > 1 && line.matches.find(match => kit.some(({ id }) => id === match.id));
+    return own ? { ...line, matches: [own] } : line;
+  });
+  const listed = new Set(settled.flatMap(({ matches }) => matches.map(({ id }) => id)));
+  return [...settled, ...kit.filter(({ id }) => !listed.has(id)).map(card => ({ copies: card.copies, name: card.name, matches: [card] }))];
+};
+
+/**
+ * Reads a pasted decklist for the play area: plain `3x Drop Kick` lines, the
+ * deckbuilder's text for MarvelCDB, which starts with `Hero (Pack)`, or a
  * MarvelCDB text export, whose title, hero, pack list and headings are not cards.
  */
 export const readDecklist = (text: string): Decklist => {
   const rows = text.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean).slice(0, MAX_LINES);
   const packs = rows.findIndex(row => /^packs:/i.test(row));
-  const lines = settleRepeats(rows.slice(packs + 1).filter(row => !HEADING.test(row)).map(line => {
+  const first = packs < 0 ? rows[0]?.match(NAME_AND_PACK) : null;
+  const hero = first ? heroInPack(first[1], first[2]) : null;
+  const lines = settleRepeats(rows.slice(hero ? 1 : packs + 1).filter(row => !HEADING.test(row)).map(line => {
     const [, copies, name] = line.match(LINE) as RegExpMatchArray;
     return { copies: copies ? Number(copies) : 1, name, matches: matchName(name) };
   }));
+  if (hero) return { lines: withWholeKit(lines, hero), heroId: hero.id };
   return { lines, heroId: packs > 0 ? heroNamed(rows[packs - 1], lines) : null };
 };

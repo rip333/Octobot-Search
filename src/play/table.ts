@@ -26,11 +26,26 @@ export type Owner = number | 'encounter';
 export type Rotation = 0 | 90 | 180 | 270;
 export type Role = 'deck' | 'discard';
 
-export interface CardSide { name: string; type: string; image: string | null }
-/** `back` is set only for a two-sided card. */
-export interface CardFace { front: CardSide; back?: CardSide }
+export interface CardSide {
+  name: string;
+  type: string;
+  image: string | null;
+  /** In table units, only for a side that is not the size of an ordinary card. */
+  size?: { width: number; height: number };
+}
+/** `back` is set only for a two-sided card, and `open` only for one that also opens like a book. */
+export interface CardFace { front: CardSide; back?: CardSide; open?: CardSide }
+/** Which side of a card that opens is showing. */
+export type Form = keyof CardFace;
 
-export interface CardInstance { id: string; code: string; faceUp: boolean; owner: Owner }
+export interface CardInstance {
+  id: string;
+  code: string;
+  faceUp: boolean;
+  owner: Owner;
+  /** Opened out. Only the top card of a pile that is no deck or discard pile can be. */
+  open?: boolean;
+}
 
 export interface Stack {
   id: string;
@@ -95,6 +110,8 @@ export type Action =
   | { type: 'moveCards'; cardIds: string[]; to: Destination }
   | { type: 'rotate'; stackIds: string[]; by: 90 | -90 }
   | { type: 'flip'; stackIds: string[] }
+  /** Turns the top card to one of its forms. */
+  | { type: 'showForm'; stackId: string; form: Form }
   | { type: 'shuffle'; stackId: string; seed: number }
   | { type: 'gather'; stackIds: string[] }
   | { type: 'spread'; stackId: string }
@@ -119,8 +136,21 @@ export const findPile = (table: Table, owner: Owner, kind: Role): Stack | undefi
 /** The side showing, or `null` for an ordinary card back. */
 export const visibleSide = (table: Table, card: CardInstance): CardSide | null => {
   const face = table.faces[card.code];
+  if (card.open && face.open) return face.open;
   return card.faceUp ? face.front : face.back ?? null;
 };
+
+/** The forms of a card that opens, in the order a flip goes through them. */
+const FORMS: Form[] = ['back', 'front', 'open'];
+export const formOf = ({ open, faceUp }: CardInstance): Form => (open ? 'open' : faceUp ? 'front' : 'back');
+const inForm = ({ id, code, owner }: CardInstance, form: Form): CardInstance =>
+  ({ id, code, owner, faceUp: form !== 'back', ...(form === 'open' ? { open: true } : {}) });
+/** A card closes as soon as it is moved onto or into anything. */
+const closed = (card: CardInstance): CardInstance => (card.open ? inForm(card, 'front') : card);
+
+/** Whether the top card of a stack can change between three forms where it lies. */
+export const canChangeForm = (table: Table, stack: Stack): boolean =>
+  !stack.role && table.faces[topCard(stack).code].open !== undefined;
 
 export type CardBack = 'player' | 'encounter' | 'villain';
 
@@ -159,13 +189,16 @@ export const isArtTurned = (table: Table, stack: Stack): boolean => showsLandsca
 const rotationOffPile = (table: Table, stack: Stack, card: CardInstance): Rotation =>
   (isLandscapeType(table.faces[card.code].front.type) && !isLandscapeStack(table, stack) ? 0 : stack.rotation);
 
-/** Whether a stack lies wider than tall, turns included. */
-const isSideways = (table: Table, stack: Stack): boolean =>
-  isLandscapeStack(table, stack) !== (stack.rotation % 180 !== 0);
+/** A stack's width and height before any turn. */
+export const stackSize = (table: Table, stack: Stack): { width: number; height: number } =>
+  visibleSide(table, topCard(stack))?.size
+  ?? (isLandscapeStack(table, stack) ? { width: CARD_HEIGHT, height: CARD_WIDTH } : { width: CARD_WIDTH, height: CARD_HEIGHT });
 
 /** Half a stack's width and height as it lies. */
-const halfSize = (table: Table, stack: Stack): { x: number; y: number } =>
-  (isSideways(table, stack) ? { x: CARD_HEIGHT / 2, y: CARD_WIDTH / 2 } : { x: CARD_WIDTH / 2, y: CARD_HEIGHT / 2 });
+export const halfSize = (table: Table, stack: Stack): { x: number; y: number } => {
+  const { width, height } = stackSize(table, stack);
+  return stack.rotation % 180 === 0 ? { x: width / 2, y: height / 2 } : { x: height / 2, y: width / 2 };
+};
 
 /**
  * The center of a counter on the table. Status cards hang below the card they
@@ -267,9 +300,16 @@ const shuffled = <T>(items: T[], seed: number): T[] => {
   return result;
 };
 
+/** Closes every card in a stack that cannot lie open there. */
+const closeCovered = (stack: Stack): Stack => {
+  const mayBeOpen = (card: CardInstance) => !stack.role && card === topCard(stack);
+  return stack.cards.some(card => card.open && !mayBeOpen(card))
+    ? { ...stack, cards: stack.cards.map(card => (mayBeOpen(card) ? card : closed(card))) } : stack;
+};
+
 /** Removes emptied stacks; counters that sat on them stay where they were. */
 const settle = (before: Table, after: Table): Table => {
-  const stacks = after.stacks.filter(stack => stack.cards.length > 0);
+  const stacks = after.stacks.filter(stack => stack.cards.length > 0).map(closeCovered);
   const present = new Set(stacks.map(stack => stack.id));
   const counters = after.counters.map(counter => {
     if (!counter.stackId || present.has(counter.stackId)) return counter;
@@ -297,7 +337,7 @@ const mergeInto = (table: Table, targetId: string, movingIds: string[]): Table =
   const merged: Stack = {
     ...target,
     rotation: pile?.rotation ?? 0,
-    cards: [...target.cards, ...moving.flatMap(stack => stack.cards)],
+    cards: [...target.cards, ...moving.flatMap(stack => stack.cards)].map(closed),
     role: target.role ?? moving.find(stack => stack.role)?.role,
   };
   const movedIds = new Set(moving.map(({ id }) => id));
@@ -360,7 +400,7 @@ const moveCards = (table: Table, cardIds: string[], to: Destination): Table => {
   if (to.kind === 'stack' && !table.stacks.some(({ id }) => id === to.stackId)) return table;
 
   const all = new Map([...table.stacks.flatMap(stack => stack.cards), ...table.hands.flat(), ...table.trash].map(card => [card.id, card]));
-  const moving = Array.from(new Set(cardIds)).flatMap(id => all.get(id) ?? []);
+  const moving = Array.from(new Set(cardIds)).flatMap(id => all.get(id) ?? []).map(closed);
   if (moving.length === 0) return table;
 
   const movingIds = new Set(moving.map(({ id }) => id));
@@ -467,10 +507,26 @@ const reduce = (table: Table, action: Action): Table => {
       return updateStacks(table, action.stackIds, stack =>
         ({ ...stack, rotation: turned(stack.rotation, action.by) }));
 
-    case 'flip':
-      // Turning a pile over also reverses it, as with real cards.
-      return updateStacks(table, action.stackIds, stack =>
-        ({ ...stack, cards: stack.cards.map(card => ({ ...card, faceUp: !card.faceUp })).reverse() }));
+    case 'flip': {
+      const flipped = updateStacks(table, action.stackIds, stack => {
+        if (stack.cards.length === 1 && canChangeForm(table, stack)) {
+          const next = FORMS[(FORMS.indexOf(formOf(stack.cards[0])) + 1) % FORMS.length];
+          return { ...stack, cards: [inForm(stack.cards[0], next)] };
+        }
+        // Turning a pile over also reverses it, as with real cards.
+        return { ...stack, cards: stack.cards.map(card => ({ ...closed(card), faceUp: !card.faceUp })).reverse() };
+      });
+      // An opened card is twice as large, so it goes above its neighbours.
+      const opened = flipped.stacks.filter(stack => action.stackIds.includes(stack.id) && topCard(stack).open).map(({ id }) => id);
+      return opened.length > 0 ? toFront(flipped, opened) : flipped;
+    }
+
+    case 'showForm': {
+      const stack = table.stacks.find(({ id }) => id === action.stackId);
+      if (!stack || !canChangeForm(table, stack) || formOf(topCard(stack)) === action.form) return table;
+      return toFront(updateStacks(table, [stack.id], () =>
+        ({ ...stack, cards: [...stack.cards.slice(0, -1), inForm(topCard(stack), action.form)] })), [stack.id]);
+    }
 
     case 'shuffle':
       return updateStacks(table, [action.stackId], stack => ({ ...stack, cards: shuffled(stack.cards, action.seed) }));
@@ -633,8 +689,11 @@ const isOwner = (value: unknown) => value === 'encounter'
 /** Only art addresses this site itself produces. */
 const isImage = (value: unknown) => value === null
   || (isText(value) && /^(\/api\/card-images\/v1\/|https:\/\/(mc4db|db)\.merlindumesnil\.net\/)/.test(value));
-const isSide = (value: unknown) => isObject(value) && isText(value.name) && isText(value.type) && isImage(value.image);
-const isFace = (face: unknown) => isObject(face) && isSide(face.front) && (face.back === undefined || isSide(face.back));
+const isLength = (value: unknown) => Number.isFinite(value) && (value as number) > 0 && (value as number) <= 4 * CARD_HEIGHT;
+const isSize = (value: unknown) => value === undefined || (isObject(value) && isLength(value.width) && isLength(value.height));
+const isSide = (value: unknown) => isObject(value) && isText(value.name) && isText(value.type) && isImage(value.image) && isSize(value.size);
+const isFace = (face: unknown) => isObject(face) && isSide(face.front)
+  && (face.back === undefined || isSide(face.back)) && (face.open === undefined || isSide(face.open));
 const isRole = (role: unknown) => role === undefined
   || (isObject(role) && (role.kind === 'deck' || role.kind === 'discard') && isOwner(role.owner));
 
@@ -649,6 +708,7 @@ export const parseTable = (value: unknown): Table | null => {
   if (!Number.isInteger(activeHand) || !hands[activeHand as number]) return null;
 
   const isCard = (card: unknown) => isObject(card) && isText(card.id) && typeof card.faceUp === 'boolean'
+    && (card.open === undefined || typeof card.open === 'boolean')
     && isOwner(card.owner) && isText(card.code) && Object.hasOwn(faces, card.code);
   const isStack = (stack: unknown) => isObject(stack) && isText(stack.id) && isPosition(stack) && isRole(stack.role)
     && [0, 90, 180, 270].includes(stack.rotation as number)

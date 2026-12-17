@@ -7,7 +7,7 @@ import sharedStyles from '@/styles/Shared.module.css';
 
 const EncounterPage: React.FC = () => (
   <div>
-    <PageMeta title="Encounter builder" description="Pick a Marvel Champions villain and modular sets, then share or play the encounter from one link." />
+    <PageMeta title="Encounter builder" description="Pick Marvel Champions villains and modular sets, then share or play the encounter from one link." />
     <div className={sharedStyles.masthead}>
       <Header miniLogo={true} />
       <ToolNav />
