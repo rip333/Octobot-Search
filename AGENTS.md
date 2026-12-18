@@ -18,6 +18,12 @@ documentation, steward `TODO.md`, review `REPORT.md`, or prepare an implementati
 Codex may implement directly when explicitly asked. Isolated implementation work does not require vault
 updates unless the user also asks for planning, capture, or reconciliation.
 
+## Shared development process
+
+Before delegating to subagents, reviewing a branch or choosing a vault, read the **Development process**
+section of `E:\Development\Marvel Champions\AGENTS.md`. It covers vault usage, model orchestration and
+ponytail reviews. This repository's rules win on implementation detail.
+
 ## Read before changing code
 
 1. Read the active section of `TODO.md`, this file, `CONTEXT.md`, and `RUNNING.md`.
