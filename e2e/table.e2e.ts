@@ -45,9 +45,10 @@ test('a deck is built, exported, kept through a refresh, and played', async ({ p
   await page.getByRole('button', { name: 'Justice', exact: true }).click();
   await page.getByRole('searchbox', { name: 'Name, trait or card text' }).fill('nick fury');
   await page.locator('section', { has: page.getByRole('heading', { name: 'Cards', exact: true }) })
-    .getByRole('button', { name: 'Add one Nick Fury', exact: true }).click();
+    .getByRole('button', { name: 'Add Nick Fury', exact: true }).click();
   await expect(page.getByText('16 of 40-50 cards')).toBeVisible();
 
+  await page.getByText('Export', { exact: true }).click();
   await page.getByRole('button', { name: 'Copy for the simulator' }).click();
   await expect(page.getByText(/then choose Spider-Man \(Peter Parker\)/)).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('1x Nick Fury');
@@ -55,7 +56,7 @@ test('a deck is built, exported, kept through a refresh, and played', async ({ p
   await page.reload();
   await expect(page.getByText('16 of 40-50 cards')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Play this deck here' }).click();
+  await page.getByRole('link', { name: 'Play this deck' }).click();
   await expect(stack(page, /^Hand 1 deck 16 cards, Face-down player card$/)).toBeVisible();
   await expect(stack(page, 'Peter Parker')).toBeVisible();
   // The request has left the address, so a refresh does not add the deck twice.

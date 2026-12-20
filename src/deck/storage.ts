@@ -1,11 +1,5 @@
-import { readStored, writeStored } from '@/utils/browserStorage';
-import { Deck, EMPTY_DECK, parseDeck } from './deck';
+import { Deck } from './deck';
+import { loadActiveDeck } from './library';
 
-const DECK_KEY = 'octobot-deck';
-
-export const loadDeck = (): Deck => {
-  const stored = readStored(DECK_KEY);
-  return stored === null ? EMPTY_DECK : parseDeck(stored);
-};
-
-export const saveDeck = (deck: Deck): boolean => writeStored(DECK_KEY, deck);
+/** The deck Play imports: the deckbuilder's active deck in this browser. */
+export const loadDeck = (): Deck => loadActiveDeck();

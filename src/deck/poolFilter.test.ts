@@ -7,7 +7,7 @@ import { NO_FILTER, PoolFilter, filterPool } from './poolFilter';
 const EVERY_ASPECT = [...ASPECTS, BASIC];
 const RULES = cardText as Record<string, string>;
 const find = (search: string, filter: Partial<PoolFilter> = {}) =>
-  filterPool(EMPTY_DECK, { ...NO_FILTER, aspects: EVERY_ASPECT, search, ...filter });
+  filterPool(EMPTY_DECK, { ...NO_FILTER, scope: 'all', aspects: EVERY_ASPECT, search, ...filter });
 
 describe('the deckbuilder card search', () => {
   it('has rules text for every card in the pool', () => {
@@ -59,11 +59,19 @@ describe('the deckbuilder card search', () => {
     expect(count([])).toBe(DECK_POOL.length);
   });
 
-  it('shows what the deck allows until an aspect is chosen, then exactly the chosen ones', () => {
-    const aspects = (chosen: string[]) =>
-      new Set(filterPool({ ...EMPTY_DECK, aspects: ['Justice'] }, { ...NO_FILTER, aspects: chosen }).map(card => card.aspect));
-    expect(aspects([])).toEqual(new Set(['Justice', 'Basic']));
-    expect(aspects(['Aggression', 'Protection'])).toEqual(new Set(['Aggression', 'Protection']));
+  it('shows what the deck allows by default, and every card in the All scope', () => {
+    const aspects = (filter: Partial<PoolFilter>) =>
+      new Set(filterPool({ ...EMPTY_DECK, aspects: ['Justice'] }, { ...NO_FILTER, ...filter }).map(card => card.aspect));
+    expect(aspects({})).toEqual(new Set(['Justice', 'Basic']));
+    expect(aspects({ scope: 'all' })).toEqual(new Set(EVERY_ASPECT));
+  });
+
+  it('narrows the chosen scope by aspect instead of replacing it', () => {
+    const deck = { ...EMPTY_DECK, aspects: ['Justice'] };
+    const aspects = (filter: Partial<PoolFilter>) => new Set(filterPool(deck, { ...NO_FILTER, ...filter }).map(card => card.aspect));
+    expect(aspects({ aspects: ['Aggression', 'Protection'] })).toEqual(new Set());
+    expect(aspects({ aspects: ['Justice'] })).toEqual(new Set(['Justice']));
+    expect(aspects({ scope: 'all', aspects: ['Aggression', 'Protection'] })).toEqual(new Set(['Aggression', 'Protection']));
   });
 
   it('accepts several costs and several resources', () => {
