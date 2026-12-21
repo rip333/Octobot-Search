@@ -11,27 +11,52 @@ const LONG = Math.round((SHORT * 1030) / 710);
 
 export interface HoverTarget {
   card: CatalogCard;
-  /** Where the row's buttons start; the image sits to their left. */
+  /** The row's own left and right edges. */
+  left: number;
   right: number;
+  /** Where the row's buttons start. */
+  buttons: number;
   middle: number;
 }
 
-/**
- * The card under the mouse. Decorative: the row's name opens the full preview
- * for keyboard, touch and screen reader users.
- */
-const HoverCard: React.FC<{ target: HoverTarget }> = ({ target: { card, right, middle } }) => {
-  const image = officialImageSource(card.image);
-  if (!image) return null;
+/** Where a row is on screen now, for the picture beside it. */
+export const targetFor = (card: CatalogCard, row: Element): HoverTarget => {
+  const { left, right, top, height } = row.getBoundingClientRect();
+  const buttons = row.querySelector('[data-controls]')?.getBoundingClientRect().left ?? right;
+  return { card, left, right, buttons, middle: top + height / 2 };
+};
 
-  const [width, height] = isLandscapeType(card.type) ? [LONG, SHORT] : [SHORT, LONG];
-  const left = Math.max(EDGE, right - GAP - width);
-  const top = Math.max(EDGE, Math.min(middle - height / 2, window.innerHeight - height - EDGE));
+/**
+ * Where the picture goes: beside the row when the screen has room, so it covers
+ * neither the row nor its buttons; otherwise between the name and the buttons.
+ */
+const placeCard = (
+  { left, right, buttons, middle }: HoverTarget, [width, height]: [number, number], screen: { width: number; height: number },
+): { left: number; top: number; width: number; height: number } => {
+  // A short window gets a smaller card, never a cropped or stretched one.
+  const scale = Math.min(1, (screen.height - 2 * EDGE) / height);
+  const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
+  const x = right + GAP + w <= screen.width - EDGE ? right + GAP
+    : left - GAP - w >= EDGE ? left - GAP - w
+      : Math.max(EDGE, buttons - GAP - w);
+  const top = Math.max(EDGE, Math.min(middle - h / 2, screen.height - h - EDGE));
+  return { left: x, top, width: w, height: h };
+};
+
+/**
+ * The full card face for the row under the mouse or the keyboard. Decorative:
+ * the row already names the card for screen readers.
+ */
+const HoverCard: React.FC<{ target: HoverTarget }> = ({ target }) => {
+  const image = officialImageSource(target.card.image);
+  if (!image) return null;
+  const size: [number, number] = isLandscapeType(target.card.type) ? [LONG, SHORT] : [SHORT, LONG];
+  const box = placeCard(target, size, { width: window.innerWidth, height: window.innerHeight });
 
   return (
-    <div className={styles.hoverCard} style={{ left, top, width, height }} aria-hidden="true" data-hover-card={card.id}>
+    <div className={styles.hoverCard} style={box} aria-hidden="true" data-hover-card={target.card.id}>
       {/* eslint-disable-next-line @next/next/no-img-element -- already cached by the image route; next/image adds nothing here. */}
-      <img key={card.id} src={image} alt="" />
+      <img key={target.card.id} src={image} alt="" />
     </div>
   );
 };

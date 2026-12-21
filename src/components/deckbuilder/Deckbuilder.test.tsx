@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { drawPile } from '@/deck/draw';
+import { EMPTY_DRAFT } from '@/deck/draft';
+import { chooseHero, EMPTY_DECK } from '@/deck/deck';
+import { LEGACY_DECK_KEY, LIBRARY_KEY, libraryWith } from '@/deck/library';
+import { heroById } from '@/utils/cardCatalog';
+import Deckbuilder from './Deckbuilder';
+
+const choose = (search: string) => {
+  const change = screen.queryByRole('button', { name: 'Change hero' });
+  if (change) fireEvent.click(change);
+  fireEvent.change(screen.getByLabelText('Find a hero'), { target: { value: search } });
+  fireEvent.click(within(screen.getByRole('list', { name: 'Heroes' })).getAllByRole('button')[0]);
+};
+const show = (view: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Deck view' })).getByRole('button', { name: view }));
+const stored = () => JSON.parse(localStorage.getItem(LIBRARY_KEY)!).decks[0].draft.deck;
+const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+
+// Below the wide layout the pool shows 60 rows a page. The wide one pages by height, which jsdom cannot measure.
+vi.setConfig({ testTimeout: 30_000 });
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+});
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe('saved decks', () => {
+  it('leaves a deck it cannot read exactly as stored, says so, and offers no Play', () => {
+    const library = libraryWith(EMPTY_DRAFT, 1, 'a');
+    const raw = JSON.stringify({
+      ...library, decks: [{ ...library.decks[0], draft: { deck: { version: 2, cards: { '01087': 2 }, aspects: [] } } }],
+    });
+    localStorage.setItem(LIBRARY_KEY, raw);
+    render(<Deckbuilder />);
+    choose('Logan');
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(raw);
+    expect(screen.getByRole('alert').textContent).toMatch(/left exactly as stored/);
+    expect(screen.queryByRole('link', { name: 'Play this deck' })).toBeNull();
+  });
+
+  it('stays stuck on a deck it cannot read only until the player agrees to delete it', () => {
+    const good = libraryWith({ ...EMPTY_DRAFT, deck: chooseHero(EMPTY_DECK, 'wolverine') }, 1, 'a');
+    // The bad card is in a deck the page never shows.
+    const hidden = { ...good.decks[0], id: 'b', draft: { ...EMPTY_DRAFT, deck: { ...EMPTY_DECK, cards: { '99999': 1 } } } };
+    const raw = JSON.stringify({ ...good, decks: [...good.decks, hidden] });
+    localStorage.setItem(LIBRARY_KEY, raw);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    render(<Deckbuilder />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear deck' }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(raw);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear deck' }));
+    expect(JSON.parse(localStorage.getItem(LIBRARY_KEY)!).decks).toHaveLength(1);
+    choose('Peter Parker');
+    expect(stored().heroId).toBe('spider_man');
+    cleanup();
+    render(<Deckbuilder />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Play this deck' })).toBeTruthy();
+  });
+
+  it('never offers to delete decks saved by a newer version', () => {
+    const raw = JSON.stringify({ version: 2, decks: [] });
+    localStorage.setItem(LIBRARY_KEY, raw);
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    render(<Deckbuilder />);
+    choose('Logan');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear deck' }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(raw);
+  });
+
+  it('opens a saved deck directly and asks for a hero only when the deck is empty', () => {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(libraryWith({ ...EMPTY_DRAFT, deck: chooseHero(EMPTY_DECK, 'wolverine') }, 1, 'a')));
+    render(<Deckbuilder />);
+    expect(screen.queryByRole('heading', { name: 'Choose a hero' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Cards to add' })).toBeTruthy();
+    // Nothing to say while the deck is being saved.
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('the wide layout', () => {
+  it('never draws the whole catalog while the list waits to be measured', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(libraryWith({ ...EMPTY_DRAFT, deck: chooseHero(EMPTY_DECK, 'wolverine') }, 1, 'a')));
+    render(<Deckbuilder />);
+    const rows = document.querySelectorAll('[data-row^="pool:"]').length;
+    expect(rows).toBeGreaterThan(0);
+    expect(rows).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('choosing a hero', () => {
+  it('keeps the deck until a hero is chosen, and undo brings the old hero back', () => {
+    render(<Deckbuilder />);
+    choose('Peter Parker');
+    fireEvent.click(screen.getByRole('button', { name: 'Change hero' }));
+    expect(screen.getByRole('button', { name: 'Spider-Man Peter Parker' }).getAttribute('aria-pressed')).toBe('true');
+    expect(stored().heroId).toBe('spider_man');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(stored().heroId).toBe('spider_man');
+    choose('Logan');
+    expect(stored().heroId).toBe('wolverine');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(stored().heroId).toBe('spider_man');
+  });
+
+  it('shows initials when the portrait fails', () => {
+    render(<Deckbuilder />);
+    fireEvent.change(screen.getByLabelText('Find a hero'), { target: { value: 'Shuri' } });
+    const tile = screen.getByRole('button', { name: 'Black Panther Shuri' });
+    fireEvent.error(tile.querySelector('img')!);
+    expect(tile.querySelector('img')).toBeNull();
+    expect(within(tile).getByText('BP')).toBeTruthy();
+  });
+});
+
+describe('clearing the deck', () => {
+  const clear = () => screen.getByRole('button', { name: 'Clear deck' }) as HTMLButtonElement;
+  const addFirst = () => fireEvent.click(document.querySelector('[data-row^="pool:"] [aria-label^="Add "]')!);
+
+  it('starts over at the hero chooser, and one undo brings the hero and cards back', () => {
+    render(<Deckbuilder />);
+    expect(clear().disabled).toBe(true);
+    choose('Logan');
+    addFirst();
+    const before = stored();
+    expect(Object.keys(before.cards)).toHaveLength(1);
+    fireEvent.click(clear());
+    expect(stored()).toEqual(EMPTY_DECK);
+    expect(JSON.parse(localStorage.getItem(LEGACY_DECK_KEY)!)).toEqual(EMPTY_DECK);
+    expect(screen.getByRole('heading', { name: 'Choose a hero' })).toBeTruthy();
+    expect(clear().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(stored()).toEqual(before);
+    expect(screen.queryByRole('heading', { name: 'Choose a hero' })).toBeNull();
+  });
+
+  it('comes back with Ctrl+Z from the empty hero search, but not while a hero is typed or changed', () => {
+    render(<Deckbuilder />);
+    choose('Logan');
+    addFirst();
+    const before = stored();
+    const undoIn = (value: string) => {
+      const find = screen.getByLabelText('Find a hero');
+      fireEvent.change(find, { target: { value } });
+      fireEvent.keyDown(find, { key: 'z', ctrlKey: true });
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Change hero' }));
+    undoIn('');
+    expect(stored()).toEqual(before);
+    fireEvent.click(clear());
+    undoIn('Pet');
+    expect(stored()).toEqual(EMPTY_DECK);
+    undoIn('');
+    expect(stored()).toEqual(before);
+    expect(screen.queryByRole('heading', { name: 'Choose a hero' })).toBeNull();
+  });
+
+  it('asks for a hero again after a deck built without one', () => {
+    render(<Deckbuilder />);
+    fireEvent.click(screen.getByRole('button', { name: 'Build without a hero' }));
+    addFirst();
+    fireEvent.click(clear());
+    expect(screen.getByRole('heading', { name: 'Choose a hero' })).toBeTruthy();
+  });
+});
+
+describe('a hero kit', () => {
+  it('never becomes player cards after a hero change, in the deck, the export or Play', () => {
+    render(<Deckbuilder />);
+    choose('Peter Parker');
+    show(/^Hero kit/);
+    fireEvent.click(row('kit:01003').querySelector('button')!);
+    expect(document.querySelector('[data-hover-card="01003"]')).toBeTruthy();
+    choose('Logan');
+    expect(document.querySelector('[data-hover-card]')).toBeNull();
+    fireEvent.keyDown(window, { key: '2' });
+    expect(stored().cards).toEqual({});
+    expect(JSON.parse(localStorage.getItem(LEGACY_DECK_KEY)!).cards).toEqual({});
+    show(/^Export/);
+    expect(screen.queryByDisplayValue(/Backflip/)).toBeNull();
+  });
+
+  it('drops its selection and preview when undo changes the hero', () => {
+    render(<Deckbuilder />);
+    choose('Peter Parker');
+    choose('Logan');
+    show(/^Hero kit/);
+    const [first] = heroById('wolverine')!.kit;
+    fireEvent.click(row(`kit:${first.id}`).querySelector('button')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(document.querySelector('[data-hover-card]')).toBeNull();
+    expect(document.querySelector('[data-selected]')).toBeNull();
+  });
+});
+
+describe('the test hand', () => {
+  const pileSize = (id: string) => drawPile(chooseHero(EMPTY_DECK, id)).length;
+
+  it('is gone after a hero of the same pile size replaces the deck, and after undo', () => {
+    expect(pileSize('spider_man')).toBe(pileSize('wolverine'));
+    render(<Deckbuilder />);
+    choose('Peter Parker');
+    show(/^Hand/);
+    fireEvent.click(screen.getByRole('button', { name: 'Draw a hand' }));
+    fireEvent.change(screen.getByLabelText('Card or group'), { target: { value: 'card:01003' } });
+    expect(screen.getByRole('list', { name: 'Hand' })).toBeTruthy();
+    choose('Logan');
+    expect(screen.queryByRole('list', { name: 'Hand' })).toBeNull();
+    expect((screen.getByLabelText('Card or group') as HTMLSelectElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Draw a hand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByRole('list', { name: 'Hand' })).toBeNull();
+  });
+
+  it('stays gone when the deck changes and changes back without a redraw', () => {
+    render(<Deckbuilder />);
+    choose('Logan');
+    show(/^Hand/);
+    fireEvent.click(screen.getByRole('button', { name: 'Draw a hand' }));
+    fireEvent.click(within(screen.getByRole('list', { name: 'Hand' })).getAllByRole('button')[0]);
+    fireEvent.click(document.querySelector('[data-row^="pool:"] [aria-label^="Add "]')!);
+    expect(screen.queryByRole('list', { name: 'Hand' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByRole('list', { name: 'Hand' })).toBeNull();
+    expect(screen.getByText(/that hand is gone/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Draw a hand' }));
+    expect(screen.getByRole('list', { name: 'Hand' }).querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(screen.queryByText(/that hand is gone/)).toBeNull();
+  });
+
+  it('stays when only a filter or a tag changes', () => {
+    render(<Deckbuilder />);
+    choose('Peter Parker');
+    fireEvent.click(document.querySelector('[data-row^="pool:"] [aria-label^="More for"]')!);
+    show(/^Hand/);
+    fireEvent.click(screen.getByRole('button', { name: 'Draw a hand' }));
+    const hand = screen.getByRole('list', { name: 'Hand' }).innerHTML;
+    fireEvent.click(document.querySelector('[data-row^="pool:"] [aria-label^="More for"]')!);
+    fireEvent.change(screen.getByLabelText('Tag'), { target: { value: 'ramp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    expect(screen.getByRole('list', { name: 'Tags' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'haymaker' } });
+    expect(screen.getByRole('list', { name: 'Hand' }).innerHTML).toBe(hand);
+  });
+});

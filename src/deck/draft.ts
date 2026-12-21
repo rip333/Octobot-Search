@@ -1,13 +1,13 @@
 import { CatalogCard, catalogCard } from '@/utils/cardCatalog';
-import { Deck, EMPTY_DECK, copyLimit, parseDeck, setCopies } from './deck';
+import { Deck, EMPTY_DECK, parseDeck, setCopies } from './deck';
 
 /**
  * Everything a player is working on for one deck. `deck` stays a plain Deck v1,
- * so export and Play never see candidates or tags.
+ * so export and Play never see tags.
  */
 export interface Draft {
   deck: Deck;
-  /** Maybe board: card ID to copies under consideration. Never counted in the deck. */
+  /** Copies set aside by an earlier version. Nothing shows them; they are kept so saving does not drop them. */
   candidates: Record<string, number>;
   /** Card ID to the player's own labels. */
   tags: Record<string, string[]>;
@@ -18,45 +18,9 @@ export const EMPTY_DRAFT: Draft = { deck: EMPTY_DECK, candidates: {}, tags: {} }
 const MAX_COPIES = 9;
 export const MAX_TAG_LENGTH = 24;
 
-const withCount = (counts: Record<string, number>, id: string, copies: number): Record<string, number> => {
-  const { [id]: _previous, ...others } = counts;
-  return copies > 0 ? { ...others, [id]: Math.min(copies, MAX_COPIES) } : others;
-};
-
 export const setDeckCopies = (draft: Draft, card: CatalogCard, copies: number): Draft => {
   const deck = setCopies(draft.deck, card, copies);
   return deck.cards[card.id] === draft.deck.cards[card.id] ? draft : { ...draft, deck };
-};
-
-/** M on a row: consider one copy, or stop considering it. The deck is untouched. */
-export const toggleCandidate = (draft: Draft, card: CatalogCard): Draft =>
-  ({ ...draft, candidates: withCount(draft.candidates, card.id, draft.candidates[card.id] ? 0 : 1) });
-
-export const setCandidateCopies = (draft: Draft, card: CatalogCard, copies: number): Draft =>
-  ({ ...draft, candidates: withCount(draft.candidates, card.id, Math.max(0, Math.min(copies, copyLimit(draft.deck, card) || MAX_COPIES))) });
-
-/** Moves as many considered copies as the limit allows; the rest stay considered. */
-export const moveToDeck = (draft: Draft, card: CatalogCard): Draft => {
-  const waiting = draft.candidates[card.id] ?? 0;
-  const inDeck = draft.deck.cards[card.id] ?? 0;
-  const moved = Math.max(0, Math.min(waiting, copyLimit(draft.deck, card) - inDeck));
-  if (moved === 0) return draft;
-  return {
-    ...draft,
-    deck: setCopies(draft.deck, card, inDeck + moved),
-    candidates: withCount(draft.candidates, card.id, waiting - moved),
-  };
-};
-
-/** Takes every copy out of the deck and onto the maybe board. */
-export const moveToCandidates = (draft: Draft, card: CatalogCard): Draft => {
-  const inDeck = draft.deck.cards[card.id] ?? 0;
-  if (inDeck === 0) return draft;
-  return {
-    ...draft,
-    deck: setCopies(draft.deck, card, 0),
-    candidates: withCount(draft.candidates, card.id, (draft.candidates[card.id] ?? 0) + inDeck),
-  };
 };
 
 export const cleanTag = (tag: string): string => tag.replace(/\s+/g, ' ').trim().slice(0, MAX_TAG_LENGTH);

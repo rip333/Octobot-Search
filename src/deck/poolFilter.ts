@@ -2,17 +2,14 @@ import cardText from '@/data/card-text.json';
 import { CatalogCard, DECK_POOL } from '@/utils/cardCatalog';
 import { normalizeSearchText, normalizedSearchTokens } from '@/utils/searchText';
 import { aspectClassification, VARIABLE_COST } from './cardCues';
-import { Deck, isAllowed } from './deck';
+import { Deck } from './deck';
 
-export type PoolScope = 'eligible' | 'all';
 export type PoolSort = 'relevance' | 'name' | 'type' | 'cost' | 'aspect' | 'resource' | 'copies';
 
 export interface PoolFilter {
   /** Words, "quoted phrases" and operators such as `t:ally` or `c<=2`. */
   search: string;
-  /** Eligible: what the hero and chosen aspects allow. All: every player card. */
-  scope: PoolScope;
-  /** Any of these aspects, within the scope; empty means no further limit. */
+  /** Any of these aspects; empty means every aspect. */
   aspects: string[];
   /** Any of these card types; empty means every type. */
   types: string[];
@@ -26,7 +23,7 @@ export interface PoolFilter {
 }
 
 export const NO_FILTER: PoolFilter = {
-  search: '', scope: 'eligible', aspects: [], types: [], costs: [], resources: [], membership: [], sort: 'relevance',
+  search: '', aspects: [], types: [], costs: [], resources: [], membership: [], sort: 'relevance',
 };
 
 export const POOL_SORTS: ReadonlyArray<[PoolSort, string]> = [
@@ -46,7 +43,7 @@ const SEARCHABLE = new Map(DECK_POOL.map(card => [card.id, {
 export const POOL_TYPES = Array.from(new Set(DECK_POOL.map(card => card.type))).sort();
 
 /** Who else the query can ask about. */
-export interface PoolContext { deck: Deck; candidates?: Record<string, number> }
+export interface PoolContext { deck: Deck }
 
 interface Operator { negate: boolean; test: (card: CatalogCard, context: PoolContext) => boolean }
 
@@ -115,10 +112,9 @@ const operatorFor = (key: string, op: string, raw: string): Omit<Operator, 'nega
       return { test: card => ruled(card, phrase) };
     }
     case 'in': {
-      if (!equality || values.some(value => value !== 'deck' && value !== 'maybe')) return `in${op}${raw}: use in:deck or in:maybe.`;
+      if (!equality || values.some(value => value !== 'deck')) return `in${op}${raw}: use in:deck.`;
       return {
-        test: (card, { deck, candidates }) => values.some(value =>
-          (value === 'deck' ? (deck.cards[card.id] ?? 0) > 0 : (candidates?.[card.id] ?? 0) > 0)),
+        test: (card, { deck }) => (deck.cards[card.id] ?? 0) > 0,
       };
     }
     default:
@@ -183,17 +179,16 @@ export const sortCards = (cards: CatalogCard[], sort: PoolSort, deck: Deck): Cat
  * hold. With the default sort, name and trait matches come before cards that
  * only mention the words in their rules.
  */
-export const filterPool = (deck: Deck, filter: PoolFilter, candidates?: Record<string, number>): CatalogCard[] => {
-  const { scope, aspects, types, costs, resources, membership, sort } = { ...NO_FILTER, ...filter };
+export const filterPool = (deck: Deck, filter: PoolFilter): CatalogCard[] => {
+  const { aspects, types, costs, resources, membership, sort } = { ...NO_FILTER, ...filter };
   const { words, without, operators } = parseQuery(filter.search);
-  const context: PoolContext = { deck, candidates };
+  const context: PoolContext = { deck };
   const chosenIn = membership.includes('in');
   const chosenOut = membership.includes('out');
   const costChip = (card: CatalogCard) => (card.cost === null ? '' : card.cost === VARIABLE_COST ? 'X' : String(Math.min(card.cost, 5)));
 
   const matches = DECK_POOL.filter(card =>
-    (scope === 'all' || isAllowed(deck, card))
-    && (aspects.length === 0 || aspects.includes(card.aspect))
+    (aspects.length === 0 || aspects.includes(card.aspect))
     && (types.length === 0 || types.includes(card.type))
     && (costs.length === 0 || costs.includes(costChip(card)))
     && (resources.length === 0 || resources.some(resource => card.resources.includes(resource)))
@@ -209,7 +204,7 @@ export const filterPool = (deck: Deck, filter: PoolFilter, candidates?: Record<s
   return [...sorted.filter(isNamed), ...sorted.filter(card => !isNamed(card))];
 };
 
-/** Whether anything narrows the list beyond the scope. */
+/** Whether anything narrows the list. */
 export const isFiltered = (filter: PoolFilter): boolean =>
   filter.search.trim() !== '' || [filter.aspects, filter.types, filter.costs, filter.resources, filter.membership].some(list => list.length > 0);
 
@@ -221,13 +216,12 @@ export const parseFilter = (value: unknown): PoolFilter | null => {
   if (typeof value !== 'object' || value === null) return null;
   const record = value as Record<string, unknown>;
   if (!KEYS.every(key => key in record)) return null;
-  const { search, scope, sort } = record;
+  const { search, sort } = record;
   const lists = ['aspects', 'types', 'costs', 'resources', 'membership'] as const;
-  if (typeof search !== 'string' || (scope !== 'eligible' && scope !== 'all')) return null;
+  if (typeof search !== 'string') return null;
   if (!POOL_SORTS.some(([key]) => key === sort) || !lists.every(key => isStringList(record[key]))) return null;
   return {
     search: search.slice(0, 200),
-    scope,
     sort: sort as PoolSort,
     aspects: (record.aspects as string[]).filter(aspect => DECK_POOL.some(card => card.aspect === aspect)),
     types: (record.types as string[]).filter(type => POOL_TYPES.includes(type)),

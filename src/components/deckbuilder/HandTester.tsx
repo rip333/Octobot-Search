@@ -22,31 +22,40 @@ const matcherFor = (target: string, tags: Record<string, string[]>) => (copy: Ph
  */
 const HandTester: React.FC<{ deck: Deck; tags: Record<string, string[]> }> = ({ deck, tags }) => {
   const pile = useMemo(() => drawPile(deck), [deck]);
+  // Which physical cards the pile holds. A hand drawn from any other pile is gone, even one of the same size.
+  const contents = useMemo(() => pile.map(({ key }) => key).sort().join(','), [pile]);
   const [handSize, setHandSize] = useState(DEFAULT_HAND);
-  const [sample, setSample] = useState<Sample | null>(null);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [target, setTarget] = useState('');
+  const [drawn, setDrawn] = useState<{ contents: string; sample: Sample; chosen: string[] } | 'gone' | null>(null);
+  const [chosenTarget, setTarget] = useState('');
 
-  const draw = () => {
-    setSample(drawSample(pile, handSize));
-    setChosen([]);
-  };
-  const toggle = (key: string) => setChosen(current => (current.includes(key) ? current.filter(other => other !== key) : [...current, key]));
+  const current = drawn !== 'gone' && drawn?.contents === contents ? drawn : null;
+  // Dropped for good, so undoing the change does not bring back a hand the player was told is gone.
+  if (drawn && drawn !== 'gone' && !current) setDrawn('gone');
+  const sample = current?.sample ?? null;
+  const chosen = current?.chosen ?? [];
+  const setSample = (next: Sample) => setDrawn({ contents, sample: next, chosen: [] });
+  const draw = () => setSample(drawSample(pile, handSize));
+  const toggle = (key: string) => current && setDrawn({
+    ...current, chosen: current.chosen.includes(key) ? current.chosen.filter(other => other !== key) : [...current.chosen, key],
+  });
 
   const cards = Array.from(new Map(pile.map(({ card }) => [card.id, card])).values()).sort((a, b) => a.name.localeCompare(b.name));
   const groups = GROUP_CHOICES.map(([by, label]) => ({
     label, options: Array.from(new Set(pile.flatMap(({ card }) => groupKeys(card, by, tags)))).sort().map(key => ({ value: `${by}:${key}`, label: key })),
   }));
+  // A card or group that left the deck is no longer a target.
+  const target = [...cards.map(card => `card:${card.id}`), ...groups.flatMap(group => group.options.map(option => option.value))]
+    .includes(chosenTarget) ? chosenTarget : '';
   const hits = target ? countHits(pile, matcherFor(target, tags)) : 0;
   const odds = chanceOfAtLeastOne(pile.length, hits, handSize);
-  const stale = sample !== null && [...sample.hand, ...sample.library].length !== pile.length;
+  const replaced = drawn === 'gone';
 
   return (
     <section aria-labelledby="hand-heading" className={styles.handTester}>
       <h2 id="hand-heading">Test a hand</h2>
       <p className={styles.hint}>
-        Draws from the {pile.length} cards that start in the deck: identities, permanents, Setup cards and any extra deck stay out,
-        as they do in Play. The hand size is not read from your identity: set it yourself. Nothing here changes the deck or the table.
+        Draws from the {pile.length} cards that start in the deck, without identities, permanents, Setup cards or an extra deck.
+        Set the hand size yourself. The deck and table stay as they are.
       </p>
       <div className={styles.row}>
         <label className={styles.inline}>
@@ -56,12 +65,12 @@ const HandTester: React.FC<{ deck: Deck; tags: Record<string, string[]> }> = ({ 
         <button type="button" className={styles.primary} disabled={pile.length === 0} onClick={draw}>{sample ? 'Reset and redraw' : 'Draw a hand'}</button>
       </div>
       {pile.length === 0 && <p>Choose a hero or add cards first.</p>}
-      {stale && <p className={styles.warning}>The deck changed since this hand was drawn. Redraw to use the new deck.</p>}
+      {replaced && <p className={styles.warning}>The deck changed since the last hand was drawn, so that hand is gone. Draw again.</p>}
 
       {sample && (
         <>
           {sample.short > 0 && <p className={styles.warning}>Only {sample.hand.length} cards could be drawn: the pile ran out by {sample.short}.</p>}
-          <ul className={styles.hand} aria-label="Hand">
+          <ul className={styles.hand} aria-label="Hand" data-many={sample.hand.length > 5 || undefined}>
             {sample.hand.map(({ key, card }) => {
               const image = officialImageSource(card.image);
               return (
@@ -80,20 +89,19 @@ const HandTester: React.FC<{ deck: Deck; tags: Record<string, string[]> }> = ({ 
               disabled={chosen.length === 0 || sample.mulligans > 0}
               onClick={() => {
                 setSample(replaceCards(sample, chosen));
-                setChosen([]);
               }}
             >
               Replace {chosen.length || ''} selected
             </button>
             <span className={styles.hint}>
-              {sample.mulligans > 0 ? 'Replacement used. Reset to draw a new sample.' : 'Choose cards to discard; replacements come from the rest of the pile first. One replacement per sample.'}
+              {sample.mulligans > 0 ? 'Replacement used. Reset to draw a new sample.' : 'Choose cards to discard, once per sample; the rest of the pile replaces them first.'}
               {' '}{sample.library.length} left in the pile.
             </span>
           </div>
         </>
       )}
 
-      <section aria-labelledby="odds-heading">
+      <section aria-labelledby="odds-heading" className={styles.odds}>
         <h3 id="odds-heading">Opening odds</h3>
         <label className={styles.inline}>
           Card or group

@@ -1,22 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import { RESOURCE_NAMES } from '@/deck/cardCues';
-import { Deck, copyLimit, isAllowed } from '@/deck/deck';
+import { Deck, copyLimit } from '@/deck/deck';
 import { NO_FILTER, POOL_SORTS, POOL_TYPES, PoolFilter, PoolSort, isFiltered, parseQuery } from '@/deck/poolFilter';
 import { FilterPreset, MAX_PRESET_NAME } from '@/deck/presets';
 import { SHORTCUT_LEGEND } from '@/deck/shortcuts';
 import { ASPECTS, BASIC, CatalogCard } from '@/utils/cardCatalog';
 import CardRulesText from '../card-rules-text/CardRulesText';
 import { aspectStyle } from './CardBits';
-import CardRow from './CardRow';
+import CardRow, { PreviewSource } from './CardRow';
 import Chips, { Chip } from './Chips';
 import { HoverTarget } from './HoverCard';
+import { FitContext, LINE, PagedList, PagerHandle, useRoomBelow } from './Paged';
+import { RowActionsProps } from './RowActions';
 import styles from './Deckbuilder.module.css';
 
-export const PAGE_SIZE = 60;
-/** Long enough that crossing the list does not load every card on the way. */
-const HOVER_DELAY_MS = 80;
+/** Rows per page when the screen is not fitted, as before paging by height. */
+const PAGE_SIZE = 60;
 
-/** Named apart from the buttons above the list, which choose the deck's own aspect. */
 const ASPECT_CHIPS: Chip[] = [...ASPECTS, BASIC].map(value => ({ value, name: `Show ${value} cards`, style: aspectStyle(value) }));
 const TYPE_CHIPS: Chip[] = POOL_TYPES.map(value => ({ value, name: value }));
 const COST_CHIPS: Chip[] = ['0', '1', '2', '3', '4', '5', 'X'].map(value =>
@@ -25,29 +25,36 @@ const RESOURCE_CHIPS: Chip[] = Object.entries(RESOURCE_NAMES).map(([value, name]
   ({ value, name, face: <CardRulesText text={`{${value}}`} /> }));
 const MEMBERSHIP_CHIPS: Chip[] = [{ value: 'in', name: 'In deck', face: 'In deck' }, { value: 'out', name: 'Outside deck', face: 'Outside deck' }];
 
-/** Why a card the player can still add breaks this deck's rules. Advice only. */
-export const eligibilityWarning = (deck: Deck, card: CatalogCard): string | null =>
-  (isAllowed(deck, card) ? null : `Not allowed: ${card.aspect === "'Pool" ? 'Pool' : card.aspect}`);
-
 export interface PresetProps {
   presets: FilterPreset[];
   status: string;
-  onSave: (name: string) => void;
+  /** False when there is no room for another filter. */
+  onSave: (name: string) => boolean;
   onApply: (preset: FilterPreset) => void;
   onDelete: (name: string) => void;
 }
 
+const rowHeight = () => LINE.row;
+const cardKey = (card: CatalogCard) => card.id;
+const presetKey = (preset: FilterPreset) => preset.name;
+/** Kept clear between the saved filters and the bottom of the window. */
+const POPOVER_GAP = 8;
+
 const Presets: React.FC<PresetProps> = ({ presets, status, onSave, onApply, onDelete }) => {
   const [name, setName] = useState('');
+  const [open, setOpen] = useState(false);
+  const fit = useContext(FitContext);
+  const popover = useRef<HTMLDivElement>(null);
+  const room = useRoomBelow(popover, fit && open);
   return (
-    <details className={styles.presets}>
+    <details className={styles.presets} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>Saved filters ({presets.length})</summary>
+      <div ref={popover} className={styles.popover} style={room === null ? undefined : { maxHeight: room - POPOVER_GAP }}>
       <form
         className={styles.row}
         onSubmit={event => {
           event.preventDefault();
-          onSave(name);
-          setName('');
+          if (onSave(name)) setName('');
         }}
       >
         <label className={styles.inline}>
@@ -58,23 +65,31 @@ const Presets: React.FC<PresetProps> = ({ presets, status, onSave, onApply, onDe
       </form>
       <p role="status" className={styles.hint}>{status}</p>
       {presets.length > 0 && (
-        <ul className={styles.presetList}>
-          {presets.map(preset => (
-            <li key={preset.name}>
-              <button type="button" onClick={() => onApply(preset)}>{preset.name}</button>
-              <button type="button" aria-label={`Delete saved filter ${preset.name}`} onClick={() => onDelete(preset.name)}>×</button>
-            </li>
-          ))}
-        </ul>
+        // As tall as every filter needs; the popover shrinks it to what the window has, and the list pages.
+        <div className={styles.presetPages} style={{ height: presets.length * LINE.row }}>
+          <PagedList
+            items={presets}
+            keyOf={presetKey}
+            heightOf={rowHeight}
+            label="saved filters"
+            render={preset => (
+              <li className={styles.presetRow}>
+                <button type="button" title={preset.name} onClick={() => onApply(preset)}>{preset.name}</button>
+                <button type="button" aria-label={`Delete saved filter ${preset.name}`} onClick={() => onDelete(preset.name)}>×</button>
+              </li>
+            )}
+          />
+        </div>
       )}
+      </div>
     </details>
   );
 };
 
-export const ShortcutLegend: React.FC = () => (
+const ShortcutLegend: React.FC = () => (
   <details className={styles.legend}>
-    <summary>Keyboard shortcuts</summary>
-    <dl>
+    <summary>Shortcuts</summary>
+    <dl className={styles.popover} aria-label="Keyboard shortcuts">
       {SHORTCUT_LEGEND.map(([keys, action]) => (
         <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{action}</dd></div>
       ))}
@@ -84,63 +99,35 @@ export const ShortcutLegend: React.FC = () => (
 
 interface CardPoolProps {
   deck: Deck;
-  candidates: Record<string, number>;
   tags: Record<string, string[]>;
   filter: PoolFilter;
   onFilter: (next: PoolFilter) => void;
   matches: CatalogCard[];
-  shown: number;
-  onShowMore: () => void;
-  selectedId: string | null;
+  selectedKey: string | null;
   searchRef: React.Ref<HTMLInputElement>;
-  onPin: (card: CatalogCard) => void;
-  onFocusCard: (card: CatalogCard | null) => void;
-  onHover: (target: HoverTarget | null) => void;
+  onPreview: (target: HoverTarget | null, source: PreviewSource) => void;
+  onSelect: (id: string) => void;
   onChange: (card: CatalogCard, copies: number) => void;
-  onToggleMaybe: (card: CatalogCard) => void;
+  actionsFor: (card: CatalogCard) => Omit<RowActionsProps, 'fixed'>;
+  pager: React.Ref<PagerHandle>;
+  onPageChange: () => void;
   presets: PresetProps;
 }
 
 const CardPool: React.FC<CardPoolProps> = ({
-  deck, candidates, tags, filter, onFilter, matches, shown, onShowMore, selectedId, searchRef, onPin, onFocusCard, onHover, onChange, onToggleMaybe, presets,
+  deck, tags, filter, onFilter, matches, selectedKey, searchRef, onPreview, onSelect, onChange, actionsFor, pager, onPageChange, presets,
 }) => {
-  const hoverTimer = useRef<number | undefined>(undefined);
-  const visible = matches.slice(0, shown);
   const hints = parseQuery(filter.search).hints;
-
-  const endHover = () => {
-    window.clearTimeout(hoverTimer.current);
-    onHover(null);
-  };
-
-  /** Mouse only: a tap also enters the row, and would leave the image stuck there. */
-  const startHover = (card: CatalogCard) => (event: React.PointerEvent<HTMLLIElement>) => {
-    if (event.pointerType !== 'mouse') return;
-    window.clearTimeout(hoverTimer.current);
-    const row = event.currentTarget;
-    hoverTimer.current = window.setTimeout(() => {
-      const { top, height } = row.getBoundingClientRect();
-      const right = row.lastElementChild?.getBoundingClientRect().left ?? 0;
-      onHover({ card, right, middle: top + height / 2 });
-    }, HOVER_DELAY_MS);
-  };
-
-  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
-
   const change = (next: Partial<PoolFilter>) => onFilter({ ...filter, ...next });
   const toggle = (key: 'aspects' | 'types' | 'costs' | 'resources' | 'membership') => (value: string) =>
     change({ [key]: filter[key].includes(value) ? filter[key].filter(chosen => chosen !== value) : [...filter[key], value] });
-  const canReset = isFiltered(filter) || filter.scope !== NO_FILTER.scope || filter.sort !== NO_FILTER.sort;
+  const canReset = isFiltered(filter) || filter.sort !== NO_FILTER.sort;
 
   return (
     <section aria-labelledby="pool-heading" className={styles.pool}>
       <div className={styles.poolHead}>
         <div className={styles.row}>
           <h2 id="pool-heading">Cards</h2>
-          <div role="group" aria-label="Which cards" className={styles.scope}>
-            <button type="button" aria-pressed={filter.scope === 'eligible'} onClick={() => change({ scope: 'eligible' })}>Eligible</button>
-            <button type="button" aria-pressed={filter.scope === 'all'} onClick={() => change({ scope: 'all' })}>All cards</button>
-          </div>
           <label className={styles.inline}>
             Sort
             <select value={filter.sort} onChange={event => change({ sort: event.target.value as PoolSort })}>
@@ -148,61 +135,62 @@ const CardPool: React.FC<CardPoolProps> = ({
             </select>
           </label>
           <button type="button" disabled={!canReset} onClick={() => onFilter(NO_FILTER)}>Reset filters</button>
+          <Presets {...presets} />
+          <ShortcutLegend />
         </div>
         <label className={styles.search}>
-          Name, trait or card text
+          <span className={styles.visuallyHidden}>Name, trait or card text</span>
           <input
             ref={searchRef}
             type="search"
+            aria-label="Name, trait or card text"
             value={filter.search}
-            placeholder='Nick Fury, t:ally c<=2, trait:x-men, or "draw 1 card"'
+            placeholder='Search: Nick Fury, t:ally c<=2, trait:x-men, or "draw 1 card"'
             onChange={event => change({ search: event.target.value })}
           />
         </label>
         {hints.length > 0 && <ul className={styles.queryHints} aria-live="polite">{hints.map(hint => <li key={hint}>{hint}</li>)}</ul>}
         <div className={styles.filters}>
           <Chips label="Aspect" options={ASPECT_CHIPS} chosen={filter.aspects} onToggle={toggle('aspects')} />
+          <Chips label="Deck" options={MEMBERSHIP_CHIPS} chosen={filter.membership} onToggle={toggle('membership')} />
           <Chips label="Type" options={TYPE_CHIPS} chosen={filter.types} onToggle={toggle('types')} />
           <Chips label="Cost" options={COST_CHIPS} chosen={filter.costs} onToggle={toggle('costs')} />
           <Chips label="Resource" options={RESOURCE_CHIPS} chosen={filter.resources} onToggle={toggle('resources')} />
-          <Chips label="Deck" options={MEMBERSHIP_CHIPS} chosen={filter.membership} onToggle={toggle('membership')} />
         </div>
-        <div className={styles.row}>
-          <Presets {...presets} />
-          <ShortcutLegend />
-        </div>
-        <p role="status" className={styles.count}>
-          {matches.length} {matches.length === 1 ? 'card' : 'cards'}{filter.scope === 'eligible' && ' allowed in this deck'}
-        </p>
       </div>
-      {matches.length === 0 && <p>No cards match. Change the search, turn a filter off, or show All cards.</p>}
+      {matches.length === 0 && <p>No cards match. Change the search or turn a filter off.</p>}
 
-      <ul className={styles.list} aria-label="Cards to add">
-        {visible.map(card => (
+      <PagedList
+        items={matches}
+        keyOf={cardKey}
+        heightOf={rowHeight}
+        label="cards"
+        listLabel="Cards to add"
+        handle={pager}
+        selectedKey={selectedKey}
+        resetKey={JSON.stringify(filter)}
+        fallback={PAGE_SIZE * LINE.row}
+        onPageChange={onPageChange}
+        summary={(
+          <span role="status" className={styles.count}>
+            {matches.length} {matches.length === 1 ? 'card' : 'cards'}
+          </span>
+        )}
+        render={card => (
           <CardRow
-            key={card.id}
             card={card}
             list="pool"
             copies={deck.cards[card.id] ?? 0}
             limit={copyLimit(deck, card)}
-            candidates={candidates[card.id] ?? 0}
-            warning={eligibilityWarning(deck, card)}
-            selected={selectedId === card.id}
+            selected={selectedKey === card.id}
             tags={tags[card.id]}
-            onPin={onPin}
-            onFocusCard={onFocusCard}
-            onPointerEnter={startHover(card)}
-            onPointerLeave={endHover}
+            onPreview={onPreview}
+            onSelect={() => onSelect(card.id)}
             onChange={copies => onChange(card, copies)}
-            onToggleMaybe={() => onToggleMaybe(card)}
+            actions={actionsFor(card)}
           />
-        ))}
-      </ul>
-      {matches.length > shown && (
-        <button type="button" onClick={onShowMore}>
-          Show {Math.min(PAGE_SIZE, matches.length - shown)} more
-        </button>
-      )}
+        )}
+      />
     </section>
   );
 };

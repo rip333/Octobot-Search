@@ -2,61 +2,29 @@ import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, u
 import Link from 'next/link';
 import { GroupBy } from '@/deck/analysis';
 import { identityImage } from '@/deck/cardCues';
-import { MAX_DECK_SIZE, MIN_DECK_SIZE, aspectCountFor, chooseHero, copyLimit, deckSize, toggleAspect, validateDeck } from '@/deck/deck';
+import { EMPTY_DECK, MAX_DECK_SIZE, MIN_DECK_SIZE, chooseHero, copyLimit, deckSize, validateDeck } from '@/deck/deck';
 import {
-  Draft, History, addTag, moveToCandidates, moveToDeck, record, redo, removeTag, setDeckCopies, startHistory, toggleCandidate, undo,
+  Draft, EMPTY_DRAFT, History, addTag, record, redo, removeTag, setDeckCopies, startHistory, undo,
 } from '@/deck/draft';
-import {
-  LEGACY_DECK_KEY, LIBRARY_KEY, Library, activeDeck, createDeck, deleteDeck, deleteSnapshot, duplicateDeck, loadLibrary, renameDeck,
-  restoreSnapshot, saveLibrary, switchDeck, takeSnapshot, updateActiveDraft,
-} from '@/deck/library';
+import { LEGACY_DECK_KEY, LIBRARY_KEY, Library, activeDeck, libraryWith, loadLibrary, saveLibrary, updateActiveDraft } from '@/deck/library';
 import { NO_FILTER, PoolFilter, filterPool } from '@/deck/poolFilter';
-import { FilterPreset, cleanPresetName, deletePreset, loadPresets, savePreset, storePresets } from '@/deck/presets';
+import { FilterPreset, MAX_PRESETS, cleanPresetName, deletePreset, loadPresets, savePreset, storePresets } from '@/deck/presets';
 import { moveSelection, shortcutFor } from '@/deck/shortcuts';
-import { readStored, writeStored } from '@/utils/browserStorage';
-import { ASPECTS, CatalogCard, HEROES, NEWEST_PACK, catalogCard, heroById } from '@/utils/cardCatalog';
-import { officialImageSource } from '@/utils/cardImage';
+import { CatalogCard, catalogCard, heroById } from '@/utils/cardCatalog';
 import Analysis from './Analysis';
-import { CardArt, aspectStyle } from './CardBits';
-import CardPool, { PAGE_SIZE } from './CardPool';
-import { rowId } from './CardRow';
-import DeckList, { deckRowIds } from './DeckList';
+import { CardArt } from './CardBits';
+import CardPool from './CardPool';
+import { PreviewSource, rowId } from './CardRow';
+import DeckList, { KitList, deckRowKeys } from './DeckList';
 import ExportPanel from './ExportPanel';
 import HandTester from './HandTester';
-import HoverCard, { HoverTarget } from './HoverCard';
-import Inspector from './Inspector';
-import LibraryPanel from './LibraryPanel';
+import HeroChooser from './HeroChooser';
+import HoverCard, { HoverTarget, targetFor } from './HoverCard';
+import { FitContext, PagerHandle, useRoomBelow } from './Paged';
 import styles from './Deckbuilder.module.css';
 
-/* ---------- Layout ---------- */
-
-const LAYOUT_KEY = 'octobot-deckbuilder-layout';
-/** Browser, inspector and deck, in percent of the workspace. */
-interface Layout { pool: number; inspector: number }
-const DEFAULT_LAYOUT: Layout = { pool: 45, inspector: 25 };
-const LIMITS = { pool: [30, 60], inspector: [16, 40], deck: [22, 50] } as const;
-const STEP = 2;
-
-const within = (value: number, [low, high]: readonly [number, number]) => value >= low && value <= high;
-const isValidLayout = (layout: Layout) =>
-  within(layout.pool, LIMITS.pool) && within(layout.inspector, LIMITS.inspector) && within(100 - layout.pool - layout.inspector, LIMITS.deck);
-
-export const parseLayout = (value: unknown): Layout => {
-  if (typeof value !== 'object' || value === null) return DEFAULT_LAYOUT;
-  const { pool, inspector } = value as Record<string, unknown>;
-  const layout = { pool: Number(pool), inspector: Number(inspector) };
-  return Number.isFinite(layout.pool) && Number.isFinite(layout.inspector) && isValidLayout(layout) ? layout : DEFAULT_LAYOUT;
-};
-
-/** Moves one divider; a move that would squeeze a column past its minimum is refused. */
-const resize = (layout: Layout, divider: 'pool' | 'inspector', by: number): Layout => {
-  const next = divider === 'pool'
-    ? { pool: layout.pool + by, inspector: layout.inspector - by }
-    : { pool: layout.pool, inspector: layout.inspector + by };
-  return isValidLayout(next) ? next : layout;
-};
-
-const WIDE = '(min-width: 1200px)';
+/** At this size and above the page fits the screen: two columns, paged lists, no scrolling. */
+const WIDE = '(min-width: 1200px) and (min-height: 640px)';
 const subscribe = (query: string) => (notify: () => void) => {
   const media = window.matchMedia(query);
   media.addEventListener('change', notify);
@@ -65,64 +33,18 @@ const subscribe = (query: string) => (notify: () => void) => {
 const useMedia = (query: string): boolean =>
   useSyncExternalStore(useMemo(() => subscribe(query), [query]), () => window.matchMedia(query).matches, () => false);
 
-const Divider: React.FC<{ label: string; value: number; onMove: (by: number) => void; onReset: () => void; width: () => number }> =
-  ({ label, value, onMove, onReset, width }) => {
-    const start = useRef<{ x: number; moved: number } | null>(null);
-    return (
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={label}
-        aria-valuenow={Math.round(value)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        tabIndex={0}
-        className={styles.divider}
-        title="Drag to resize. Double-click to reset."
-        onDoubleClick={onReset}
-        onKeyDown={event => {
-          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-            event.preventDefault();
-            event.stopPropagation();
-            onMove(event.key === 'ArrowLeft' ? -STEP : STEP);
-          } else if (event.key === 'Home') {
-            event.preventDefault();
-            onReset();
-          }
-        }}
-        onPointerDown={event => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          start.current = { x: event.clientX, moved: 0 };
-        }}
-        onPointerMove={event => {
-          if (!start.current) return;
-          const percent = ((event.clientX - start.current.x) / Math.max(1, width())) * 100;
-          const step = Math.trunc((percent - start.current.moved) / STEP) * STEP;
-          if (step !== 0) {
-            start.current.moved += step;
-            onMove(step);
-          }
-        }}
-        onPointerUp={() => { start.current = null; }}
-        onPointerCancel={() => { start.current = null; }}
-      />
-    );
-  };
-
 /* ---------- Draft state ---------- */
 
 interface State {
   library: Library;
   history: History<Draft>;
-  /** Undo history of decks not open now, kept apart per deck. */
-  others: Record<string, History<Draft>>;
 }
 
 type Action =
   | { type: 'edit'; change: (draft: Draft) => Draft }
   | { type: 'undo' }
   | { type: 'redo' }
-  | { type: 'library'; change: (library: Library, now: number) => Library };
+  | { type: 'reset' };
 
 const withHistory = (state: State, history: History<Draft>): State =>
   (history === state.history ? state : { ...state, history, library: updateActiveDraft(state.library, history.present, Date.now()) });
@@ -132,68 +54,77 @@ const reducer = (state: State, action: Action): State => {
     case 'edit': return withHistory(state, record(state.history, action.change(state.history.present)));
     case 'undo': return withHistory(state, undo(state.history));
     case 'redo': return withHistory(state, redo(state.history));
-    case 'library': {
-      const library = action.change(state.library, Date.now());
-      if (library === state.library) return state;
-      if (library.activeId === state.library.activeId) return { ...state, library };
-      const others = Object.fromEntries(Object.entries({ ...state.others, [state.library.activeId]: state.history })
-        .filter(([id]) => library.decks.some(deck => deck.id === id)));
-      const draft = activeDeck(library).draft;
-      const kept = others[library.activeId];
-      const { [library.activeId]: _open, ...rest } = others;
-      return { library, history: kept?.present === draft ? kept : startHistory(draft), others: rest };
-    }
+    case 'reset': return { library: libraryWith(EMPTY_DRAFT, Date.now()), history: startHistory(EMPTY_DRAFT) };
   }
 };
 
 type SaveState = 'saved' | 'failed' | 'readonly' | 'stale';
 
-const SAVE_TEXT: Record<SaveState, string> = {
-  saved: 'Saved in this browser.',
+/** Shown only when this deck is not being saved. */
+const SAVE_TEXT: Record<SaveState, string | null> = {
+  saved: null,
   failed: 'Not saved: this browser refused. Copy the deck before you leave.',
   readonly: 'Not saving.',
-  stale: 'Another tab changed your decks. Reload this page; changes here are not saved.',
+  stale: 'Another tab changed your deck. Reload this page; changes here are not saved.',
 };
 
-type View = 'deck' | 'analysis' | 'library' | 'hand';
-const VIEWS: Array<[View, string]> = [['deck', 'Deck'], ['analysis', 'Analysis'], ['library', 'Decks'], ['hand', 'Test hand']];
+type View = 'deck' | 'kit' | 'analysis' | 'hand' | 'export';
 
-interface Selection { list: string; id: string }
+/** One line of a list. A card in several deck groups has several lines, and only one is selected. */
+interface Selection { list: string; key: string }
+interface Preview { target: HoverTarget; list: string }
+type Previews = Record<PreviewSource, Preview | null>;
+const NO_PREVIEW: Previews = { hover: null, focus: null, hold: null };
+
+/** The selected row, or `null` when it is on another page or in a hidden panel. */
+const shownRow = ({ list, key }: Selection): HTMLElement | null => {
+  const row = document.querySelector<HTMLElement>(`[data-row="${rowId(list, idOfKey(key))}"][data-selected]`);
+  return row && (row.checkVisibility?.() ?? true) ? row : null;
+};
+
+/** A card id from a list line's key: `group:id` for deck lines, the id itself elsewhere. */
+const idOfKey = (key: string): string => key.slice(key.lastIndexOf(':') + 1);
 
 /** Loaded only in the browser, so saved decks can be read before the first render. */
 const Deckbuilder: React.FC = () => {
   const [loaded] = useState(() => loadLibrary());
   const [state, dispatch] = useReducer(reducer, null, () => ({
-    library: loaded.library, history: startHistory(activeDeck(loaded.library).draft), others: {},
+    library: loaded.library, history: startHistory(activeDeck(loaded.library).draft),
   }));
   const [saveState, setSaveState] = useState<SaveState>(loaded.writable ? 'saved' : 'readonly');
+  const [writable, setWritable] = useState(loaded.writable);
   const stale = useRef(false);
   const draft = state.history.present;
   const { deck } = draft;
 
   const [filter, setFilter] = useState<PoolFilter>(NO_FILTER);
-  const [shown, setShown] = useState(PAGE_SIZE);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [pinned, setPinned] = useState<CatalogCard | null>(null);
-  const [focused, setFocused] = useState<CatalogCard | null>(null);
-  const [hovered, setHovered] = useState<HoverTarget | null>(null);
+  const [previews, setPreviews] = useState<Previews>(NO_PREVIEW);
+  const [openActions, setOpenActions] = useState<string | null>(null);
   const [view, setView] = useState<View>('deck');
   const [tab, setTab] = useState<'pool' | 'deck'>('pool');
   const [groupBy, setGroupBy] = useState<GroupBy>('type');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [presets, setPresets] = useState<FilterPreset[]>(loadPresets);
   const [presetStatus, setPresetStatus] = useState('');
-  const [layout, setLayout] = useState<Layout>(() => parseLayout(readStored(LAYOUT_KEY)));
+  const [showProblems, setShowProblems] = useState(false);
+  /** Open for a change of hero; a deck with nothing in it asks for one on its own. */
+  const [changingHero, setChangingHero] = useState(false);
+  const [heroless, setHeroless] = useState(false);
   const wide = useMedia(WIDE);
-  const workspace = useRef<HTMLDivElement>(null);
+  const builder = useRef<HTMLDivElement>(null);
+  const room = useRoomBelow(builder, wide);
   const searchRef = useRef<HTMLInputElement>(null);
+  const poolPager = useRef<PagerHandle>(null);
+  const deckPager = useRef<PagerHandle>(null);
+  const kitPager = useRef<PagerHandle>(null);
 
   useEffect(() => {
-    if (stale.current || !loaded.writable) return;
+    if (stale.current || !writable) return;
     // Storage is outside React; whether it accepted the write is the one thing it reports back.
     const saved = saveLibrary(state.library);
     queueMicrotask(() => setSaveState(saved ? 'saved' : 'failed'));
-  }, [state.library, loaded.writable]);
+  }, [state.library, writable]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -212,67 +143,109 @@ const Deckbuilder: React.FC = () => {
     return () => window.removeEventListener('beforeunload', warn);
   }, [saveState]);
 
-  const changeLayout = (next: Layout) => {
-    setLayout(next);
-    writeStored(LAYOUT_KEY, next);
+  const clearTransient = () => {
+    setPreviews(NO_PREVIEW);
+    setSelected(null);
+    setOpenActions(null);
   };
+
+  // A new hero, by choice or undo, ends every preview and selection of the old one.
+  const [heroShown, setHeroShown] = useState(deck.heroId);
+  if (heroShown !== deck.heroId) {
+    setHeroShown(deck.heroId);
+    clearTransient();
+  }
 
   const hero = deck.heroId ? heroById(deck.heroId) : null;
   const identityArt = hero && identityImage(hero);
   const size = deckSize(deck);
   const problems = validateDeck(deck);
-  const needed = aspectCountFor(deck.heroId);
-  const matches = useMemo(() => filterPool(deck, filter, draft.candidates), [deck, filter, draft.candidates]);
-  const poolIds = useMemo(() => matches.slice(0, shown).map(card => card.id), [matches, shown]);
-  const deckIds = useMemo(() => deckRowIds(draft, groupBy, collapsed), [draft, groupBy, collapsed]);
-  const kitIds = useMemo(() => new Set(hero?.kit.map(card => card.id) ?? []), [hero]);
+  const choosing = changingHero || (deck.heroId === null && size === 0 && !heroless);
+
+  const matches = useMemo(() => filterPool(deck, filter), [deck, filter]);
+  const poolIds = useMemo(() => matches.map(card => card.id), [matches]);
+  const deckKeys = useMemo(() => deckRowKeys(draft, groupBy, collapsed), [draft, groupBy, collapsed]);
+  const kitIds = useMemo(() => hero?.kit.map(card => card.id) ?? [], [hero]);
+  const keysOf = useCallback((list: string): string[] =>
+    ({ pool: poolIds, deck: deckKeys, kit: kitIds }[list] ?? []), [poolIds, deckKeys, kitIds]);
   /** A selection the list no longer shows is no selection. */
-  const current = selected && (selected.list === 'pool' ? poolIds : selected.list === 'deck' ? deckIds : [...kitIds]).includes(selected.id) ? selected : null;
-  const inspected = focused ?? (wide ? hovered?.card : null) ?? pinned;
+  const current = selected && keysOf(selected.list).includes(selected.key) ? selected : null;
+
+  const shownPreview = previews.hover ?? previews.hold ?? previews.focus;
+  const preview = shownPreview && keysOf(shownPreview.list).some(key => idOfKey(key) === shownPreview.target.card.id) ? shownPreview.target : null;
 
   const edit = useCallback((change: (draft: Draft) => Draft) => dispatch({ type: 'edit', change }), []);
   const changeCopies = (card: CatalogCard, copies: number) => edit(draft => setDeckCopies(draft, card, copies));
-  const changeLibrary = (change: (library: Library, now: number) => Library) => {
-    dispatch({ type: 'library', change });
-    setSelected(null);
-    setPinned(null);
+  /** Saving is off because the stored data is damaged; only deleting that data turns it on again. */
+  const damaged = saveState === 'readonly' && loaded.resettable === true;
+
+  /** Starts over at the hero chooser. One undo step brings the hero and cards back; tags stay. */
+  const clearDeck = () => {
+    if (damaged) {
+      if (!window.confirm('Delete all saved deck data in this browser and start with an empty deck? This cannot be undone.')) return;
+      dispatch({ type: 'reset' });
+      setWritable(true);
+    } else {
+      edit(draft => ({ ...draft, deck: EMPTY_DECK }));
+    }
+    setHeroless(false);
+    setChangingHero(false);
+    clearTransient();
   };
 
   const onFilter = (next: PoolFilter) => {
     setFilter(next);
-    setShown(PAGE_SIZE);
-    setHovered(null);
-    const visible = new Set(filterPool(deck, next, draft.candidates).slice(0, PAGE_SIZE).map(card => card.id));
-    if (selected?.list === 'pool' && !visible.has(selected.id)) setSelected(null);
-    if (pinned && !visible.has(pinned.id) && !deck.cards[pinned.id] && !kitIds.has(pinned.id)) setPinned(null);
+    clearTransient();
+  };
+  /** Turning a page leaves its selected row behind; a selection in the other list stays. */
+  const onPageChange = (list: string) => {
+    setPreviews(NO_PREVIEW);
+    setOpenActions(null);
+    setSelected(chosen => (chosen?.list === list ? null : chosen));
   };
 
-  const pin = (card: CatalogCard) => setPinned(current => (current?.id === card.id ? null : card));
-  const focusCard = (list: string) => (card: CatalogCard | null) => {
-    setFocused(card);
-    if (card) setSelected({ list, id: card.id });
-  };
+  /** A click on the name that is already held hides the picture; anything else shows it. */
+  const previewFor = (list: string) => (target: HoverTarget | null, source: PreviewSource) => setPreviews(shown => {
+    if (!target) return shown[source] === null ? shown : { ...shown, [source]: null };
+    if (source === 'hold' && shown.hold?.target.card.id === target.card.id) return { ...shown, hold: null, focus: null };
+    return { ...shown, [source]: { target, list } };
+  });
+  const selectIn = (list: string) => (key: string) => setSelected({ list, key });
+
+  const actionsFor = (card: CatalogCard, key: string) => ({
+    open: openActions === key,
+    onOpen: (open: boolean) => setOpenActions(open ? key : null),
+    tags: draft.tags[card.id] ?? [],
+    onAddTag: (tag: string) => edit(draft => addTag(draft, card.id, tag)),
+    onRemoveTag: (tag: string) => edit(draft => removeTag(draft, card.id, tag)),
+  });
 
   /** A row the keyboard moved to; focused once it has rendered as selected. */
   const focusRequest = useRef<string | null>(null);
   useEffect(() => {
-    if (!current || focusRequest.current !== rowId(current.list, current.id)) return;
+    if (!current || focusRequest.current !== rowId(current.list, current.key)) return;
     focusRequest.current = null;
-    document.querySelector<HTMLElement>(`[data-row="${rowId(current.list, current.id)}"] button`)?.focus({ preventScroll: false });
+    shownRow(current)?.querySelector('button')?.focus({ preventScroll: true });
   }, [current]);
 
-  const latest = useRef({ current, poolIds, deckIds, deck, pinned, edit });
+  const latest = useRef({ current, keysOf, deck, preview, previews, openActions, choosing, changingHero, edit });
   useEffect(() => {
-    latest.current = { current, poolIds, deckIds, deck, pinned, edit };
+    latest.current = { current, keysOf, deck, preview, previews, openActions, choosing, changingHero, edit };
   });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const shortcut = shortcutFor(event);
-      if (!shortcut) return;
-      const { current: chosen, poolIds: pool, deckIds: inDeck, deck: open, pinned: pin, edit: apply } = latest.current;
-      const card = chosen ? catalogCard(chosen.id) : null;
-      const editable = card && chosen && chosen.list !== 'kit' ? card : null;
+      const { current: held, keysOf: keys, deck: open, preview: shown, previews: all, openActions: actions, choosing: busy, changingHero: changing, edit: apply } = latest.current;
+      // An empty deck opens on the chooser with its search focused; undo and redo still work there.
+      const empty = busy && !changing;
+      const shortcut = shortcutFor(event, empty);
+      if (!shortcut || (busy && !(empty && (shortcut.kind === 'undo' || shortcut.kind === 'redo')))) return;
+      // Keys act on the row the player can see. A resize or an edit can move the selected one to another page.
+      const chosenRow = held && shownRow(held);
+      const chosen = chosenRow ? held : null;
+      const card = chosen ? catalogCard(idOfKey(chosen.key)) : null;
+      const editable = card && chosen && (chosen.list === 'pool' || chosen.list === 'deck') ? card : null;
+      const list = chosen?.list ?? 'pool';
 
       switch (shortcut.kind) {
         case 'focus-search':
@@ -280,11 +253,24 @@ const Deckbuilder: React.FC = () => {
           searchRef.current?.focus();
           break;
         case 'move': {
-          const list = chosen?.list === 'deck' ? 'deck' : 'pool';
-          const id = moveSelection(list === 'deck' ? inDeck : pool, chosen?.id ?? null, shortcut.by);
-          if (!id) return;
-          focusRequest.current = rowId(list, id);
-          setSelected({ list, id });
+          // With nothing selected the list is the pool, whose keys are card IDs.
+          const key = chosen
+            ? moveSelection(keys(list), chosen.key, shortcut.by)
+            : idOfKey(document.querySelector<HTMLElement>(`[data-row^="${list}:"]`)?.dataset.row ?? '');
+          if (!key) return;
+          // A resting mouse must not keep its own picture over the one the keys now show.
+          setPreviews(NO_PREVIEW);
+          setOpenActions(null);
+          focusRequest.current = rowId(list, key);
+          setSelected({ list, key });
+          break;
+        }
+        case 'page': {
+          const lines = { pool: poolPager, deck: deckPager, kit: kitPager }[list]?.current?.turn(shortcut.by);
+          const first = lines?.find(key => keys(list).includes(key));
+          if (!first) return;
+          focusRequest.current = rowId(list, first);
+          setSelected({ list, key: first });
           break;
         }
         case 'set':
@@ -295,17 +281,15 @@ const Deckbuilder: React.FC = () => {
           if (!editable) return;
           apply(draft => setDeckCopies(draft, editable, (draft.deck.cards[editable.id] ?? 0) + shortcut.by));
           break;
-        case 'pin':
-          if (!card) return;
-          setPinned(previous => (previous?.id === card.id ? null : card));
+        case 'preview': {
+          if (!card || !chosen || !chosenRow) return;
+          const target = all.hold?.target.card.id === card.id ? null : targetFor(card, chosenRow);
+          setPreviews(previous => ({ ...previous, focus: null, hold: target && { target, list: chosen.list } }));
           break;
-        case 'maybe':
-          if (!editable) return;
-          apply(draft => toggleCandidate(draft, editable));
-          break;
+        }
         case 'dismiss':
-          setHovered(null);
-          if (pin) setPinned(null);
+          if (actions) setOpenActions(null);
+          else if (shown) setPreviews(NO_PREVIEW);
           else if (chosen) setSelected(null);
           else return;
           break;
@@ -322,11 +306,16 @@ const Deckbuilder: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const savePresetNamed = (name: string) => {
-    const { presets: next, replaced } = savePreset(presets, name, filter);
+  const savePresetNamed = (name: string): boolean => {
+    const { presets: next, replaced, full } = savePreset(presets, name, filter);
+    if (full) {
+      setPresetStatus(`Not saved: ${MAX_PRESETS} saved filters is the most. Delete one first.`);
+      return false;
+    }
     setPresets(next);
     const label = cleanPresetName(name);
     setPresetStatus(!storePresets(next) ? 'This browser refused to save filters.' : replaced ? `Updated "${label}".` : `Saved "${label}".`);
+    return true;
   };
   const applyPreset = (preset: FilterPreset) => {
     onFilter(preset.filter);
@@ -340,188 +329,141 @@ const Deckbuilder: React.FC = () => {
 
   const canPlay = saveState === 'saved' && (deck.heroId !== null || size > 0);
   const notice = loaded.notice && saveState === 'readonly' ? loaded.notice : SAVE_TEXT[saveState];
-  const openDeck = activeDeck(state.library);
+  const kitCount = hero ? hero.kit.reduce((sum, card) => sum + card.copies, 0) : 0;
+  const views: Array<[View, string]> = [
+    ['deck', `Deck ${size}`], ['kit', `Hero kit ${kitCount}`],
+    ['analysis', 'Analysis'], ['hand', 'Hand'], ['export', 'Export'],
+  ];
+  const changeView = (next: View) => {
+    setView(next);
+    clearTransient();
+  };
+  const listProps = (list: string) => ({
+    selectedKey: current?.list === list ? current.key : null,
+    onPreview: previewFor(list),
+    onSelect: selectIn(list),
+    onPageChange: () => onPageChange(list),
+  });
 
-  const inspector = (
-    <Inspector
-      card={inspected}
-      pinned={pinned !== null && inspected?.id === pinned.id}
-      draft={draft}
-      fixed={inspected !== null && kitIds.has(inspected.id)}
-      onChange={changeCopies}
-      onToggleMaybe={card => edit(draft => toggleCandidate(draft, card))}
-      onMoveToDeck={card => edit(draft => moveToDeck(draft, card))}
-      onMoveToMaybe={card => edit(draft => moveToCandidates(draft, card))}
-      onAddTag={(card, tag) => edit(draft => addTag(draft, card.id, tag))}
-      onRemoveTag={(card, tag) => edit(draft => removeTag(draft, card.id, tag))}
-      onUnpin={() => setPinned(null)}
+  const chooser = choosing && (
+    <HeroChooser
+      current={deck.heroId}
+      onCancel={changingHero ? () => setChangingHero(false) : undefined}
+      onSkip={deck.heroId === null ? () => {
+        setHeroless(true);
+        setChangingHero(false);
+      } : undefined}
+      onChoose={heroId => {
+        if (heroId !== deck.heroId) edit(draft => ({ ...draft, deck: chooseHero(draft.deck, heroId) }));
+        setChangingHero(false);
+      }}
     />
   );
-  const previewImage = !wide && pinned ? officialImageSource(pinned.image) : null;
 
   return (
-    <div className={styles.builder} data-wide={wide || undefined}>
-      <div className={styles.setup}>
-        {identityArt ? <CardArt key={identityArt} image={identityArt} type="Hero" size="identity" /> : <span className={styles.noHero} aria-hidden="true">?</span>}
-        <label>
-          Hero
-          <select value={deck.heroId ?? ''} onChange={event => edit(draft => ({ ...draft, deck: chooseHero(draft.deck, event.target.value || null) }))}>
-            <option value="">Choose a hero</option>
-            {HEROES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-        </label>
-        <div role="group" aria-label={`Aspect (choose ${needed})`} className={styles.row}>
-          <span aria-hidden="true">{needed === 1 ? 'Aspect' : `${needed} aspects`}</span>
-          {ASPECTS.map(aspect => (
-            <button
-              key={aspect}
-              type="button"
-              className={styles.toggle}
-              style={aspectStyle(aspect)}
-              data-accent
-              aria-pressed={deck.aspects.includes(aspect)}
-              onClick={() => edit(draft => ({ ...draft, deck: toggleAspect(draft.deck, aspect) }))}
-            >
-              {aspect}
-            </button>
-          ))}
-        </div>
-        <div className={styles.summary}>
-          <strong>{openDeck.name}</strong>
-          <span role="status" aria-label="Deck size">{size} of {MIN_DECK_SIZE}-{MAX_DECK_SIZE} cards</span>
-          <span className={problems.length > 0 ? styles.warning : styles.ready}>
-            {problems.length > 0 ? `${problems.length} to fix` : 'Legal'}
-          </span>
-          <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={state.history.past.length === 0} onClick={() => dispatch({ type: 'undo' })}>↶</button>
-          <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={state.history.future.length === 0} onClick={() => dispatch({ type: 'redo' })}>↷</button>
-          {canPlay
-            ? <Link className={styles.playLink} href="/play?add=/deckbuilder">Play this deck</Link>
-            : <span className={styles.hint} title="Play reads the saved deck, so it waits until this one is saved.">Play waits for a saved deck</span>}
-        </div>
-      </div>
-      <p className={styles.hint} data-save={saveState}>{notice} Cards through {NEWEST_PACK}.</p>
-
-      <div className={styles.tabs} role="group" aria-label="View">
-        <button type="button" aria-pressed={tab === 'pool'} onClick={() => setTab('pool')}>Cards</button>
-        <button type="button" aria-pressed={tab === 'deck'} onClick={() => setTab('deck')}>Deck ({size})</button>
-      </div>
-
+    <FitContext.Provider value={wide}>
       <div
-        ref={workspace}
-        className={styles.columns}
-        data-tab={tab}
-        style={wide ? { gridTemplateColumns: `minmax(420px, ${layout.pool}fr) 8px minmax(240px, ${layout.inspector}fr) 8px minmax(340px, ${100 - layout.pool - layout.inspector}fr)` } : undefined}
+        ref={builder}
+        className={styles.builder}
+        data-wide={wide || undefined}
+        data-fit={room !== null || undefined}
+        style={room !== null ? { height: room } : undefined}
+        onKeyDown={event => {
+          if (choosing && changingHero && event.key === 'Escape') setChangingHero(false);
+        }}
       >
-        <CardPool
-          deck={deck}
-          candidates={draft.candidates}
-          tags={draft.tags}
-          filter={filter}
-          onFilter={onFilter}
-          matches={matches}
-          shown={shown}
-          onShowMore={() => setShown(count => count + PAGE_SIZE)}
-          selectedId={current?.list === 'pool' ? current.id : null}
-          searchRef={searchRef}
-          onPin={pin}
-          onFocusCard={focusCard('pool')}
-          onHover={setHovered}
-          onChange={changeCopies}
-          onToggleMaybe={card => edit(draft => toggleCandidate(draft, card))}
-          presets={{ presets, status: presetStatus, onSave: savePresetNamed, onApply: applyPreset, onDelete: removePreset }}
-        />
+        <div className={styles.setup}>
+          {identityArt ? <CardArt key={identityArt} image={identityArt} type="Hero" size="identity" /> : <span className={styles.noHero} aria-hidden="true">?</span>}
+          <div className={styles.heroName}>
+            <strong>{hero ? hero.label : 'No hero'}</strong>
+            {!choosing && <button type="button" onClick={() => setChangingHero(true)}>{hero ? 'Change hero' : 'Choose a hero'}</button>}
+          </div>
+          <div className={styles.summary}>
+            <span role="status" aria-label="Deck size">{size} of {MIN_DECK_SIZE}-{MAX_DECK_SIZE} cards</span>
+            {problems.length > 0 ? (
+              <span className={styles.problemsBox}>
+                <button type="button" className={styles.warning} aria-expanded={showProblems} onClick={() => setShowProblems(open => !open)} onBlur={() => setShowProblems(false)}>
+                  {problems.length} to fix
+                </button>
+                {showProblems && (
+                  <ul className={`${styles.notice} ${styles.problems}`} aria-label="Things to fix">
+                    {problems.map(problem => <li key={problem}>{problem}</li>)}
+                  </ul>
+                )}
+              </span>
+            ) : <span className={styles.ready}>Ready</span>}
+            <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={state.history.past.length === 0} onClick={() => dispatch({ type: 'undo' })}>↶</button>
+            <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={state.history.future.length === 0} onClick={() => dispatch({ type: 'redo' })}>↷</button>
+            <button type="button" className={styles.clear} title={damaged ? 'Delete the saved data and start over.' : 'Remove the hero and every card. Undo brings them back.'} disabled={!damaged && deck.heroId === null && size === 0} onClick={clearDeck}>Clear deck</button>
+            {canPlay
+              ? <Link className={styles.playLink} href="/play?add=/deckbuilder">Play this deck</Link>
+              : <span className={styles.hint} title="Play reads the saved deck, so it waits until this one is saved.">Play waits for a saved deck</span>}
+          </div>
+          {notice && <p className={styles.saveNote} role="alert">{notice}</p>}
+        </div>
 
-        {wide && (
+        {chooser || (
           <>
-            <Divider
-              label="Resize card list"
-              value={layout.pool}
-              width={() => workspace.current?.clientWidth ?? 1}
-              onMove={by => changeLayout(resize(layout, 'pool', by))}
-              onReset={() => changeLayout(DEFAULT_LAYOUT)}
-            />
-            {inspector}
-            <Divider
-              label="Resize card details"
-              value={layout.inspector}
-              width={() => workspace.current?.clientWidth ?? 1}
-              onMove={by => changeLayout(resize(layout, 'inspector', by))}
-              onReset={() => changeLayout(DEFAULT_LAYOUT)}
-            />
+            <div className={styles.tabs} role="group" aria-label="View">
+              <button type="button" aria-pressed={tab === 'pool'} onClick={() => setTab('pool')}>Cards</button>
+              <button type="button" aria-pressed={tab === 'deck'} onClick={() => setTab('deck')}>Deck ({size})</button>
+            </div>
+
+            <div className={styles.columns} data-tab={tab}>
+              <CardPool
+                deck={deck}
+                tags={draft.tags}
+                filter={filter}
+                onFilter={onFilter}
+                matches={matches}
+                searchRef={searchRef}
+                onChange={changeCopies}
+                actionsFor={card => actionsFor(card, `pool:${card.id}`)}
+                presets={{ presets, status: presetStatus, onSave: savePresetNamed, onApply: applyPreset, onDelete: removePreset }}
+                pager={poolPager}
+                {...listProps('pool')}
+              />
+
+              <section aria-labelledby="deck-heading" className={styles.deck}>
+                <h2 id="deck-heading" className={styles.visuallyHidden}>Deck</h2>
+                <div role="group" aria-label="Deck view" className={styles.viewTabs}>
+                  {views.map(([value, label]) => (
+                    <button key={value} type="button" aria-pressed={view === value} onClick={() => changeView(value)}>{label}</button>
+                  ))}
+                </div>
+
+                {view === 'deck' && (
+                  <DeckList
+                    draft={draft}
+                    groupBy={groupBy}
+                    onGroupBy={next => {
+                      setGroupBy(next);
+                      clearTransient();
+                    }}
+                    collapsed={collapsed}
+                    onToggleGroup={key => setCollapsed(open => {
+                      const next = new Set(open);
+                      if (!next.delete(key)) next.add(key);
+                      return next;
+                    })}
+                    onChange={changeCopies}
+                    actionsFor={(card, key) => actionsFor(card, key)}
+                    pager={deckPager}
+                    {...listProps('deck')}
+                  />
+                )}
+                {view === 'kit' && <KitList hero={hero} actionsFor={(card, key) => actionsFor(card, `${key}:${card.id}`)} pager={kitPager} {...listProps('kit')} />}
+                {view === 'analysis' && <Analysis deck={deck} />}
+                {view === 'hand' && <HandTester deck={deck} tags={draft.tags} />}
+                {view === 'export' && <ExportPanel deck={deck} heroLabel={hero?.label ?? null} />}
+              </section>
+            </div>
           </>
         )}
 
-        <section aria-labelledby="deck-heading" className={styles.deck}>
-          <div className={styles.deckHeader}>
-            <h2 id="deck-heading" className={styles.visuallyHidden}>Deck</h2>
-            <div role="group" aria-label="Deck view" className={styles.viewTabs}>
-              {VIEWS.map(([value, label]) => (
-                <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>
-              ))}
-            </div>
-            <span>{size} of {MIN_DECK_SIZE}-{MAX_DECK_SIZE}</span>
-          </div>
-
-          {view === 'deck' && (
-            <>
-              {problems.length > 0
-                ? <ul className={styles.notice} aria-label="Things to fix">{problems.map(problem => <li key={problem}>{problem}</li>)}</ul>
-                : <p className={styles.ready}>This deck is legal.</p>}
-              <DeckList
-                draft={draft}
-                hero={hero}
-                groupBy={groupBy}
-                onGroupBy={setGroupBy}
-                collapsed={collapsed}
-                onToggleGroup={key => setCollapsed(open => {
-                  const next = new Set(open);
-                  if (!next.delete(key)) next.add(key);
-                  return next;
-                })}
-                selectedId={current?.list === 'deck' ? current.id : null}
-                onPin={pin}
-                onFocusCard={card => focusCard(card && kitIds.has(card.id) && !deck.cards[card.id] ? 'kit' : 'deck')(card)}
-                onChange={changeCopies}
-                onToggleMaybe={card => edit(draft => toggleCandidate(draft, card))}
-                onMoveToDeck={card => edit(draft => moveToDeck(draft, card))}
-              />
-              <ExportPanel deck={deck} heroLabel={hero?.label ?? null} />
-            </>
-          )}
-          {view === 'analysis' && <Analysis deck={deck} />}
-          {view === 'library' && (
-            <LibraryPanel
-              library={state.library}
-              onCreate={() => changeLibrary((library, now) => createDeck(library, now))}
-              onSwitch={id => changeLibrary(library => switchDeck(library, id))}
-              onRename={(id, name) => changeLibrary((library, now) => renameDeck(library, id, name, now))}
-              onDuplicate={id => changeLibrary((library, now) => duplicateDeck(library, id, now))}
-              onDelete={id => {
-                const name = state.library.decks.find(entry => entry.id === id)?.name ?? 'this deck';
-                if (window.confirm(`Delete ${name}? Its snapshots go too. This cannot be undone.`)) changeLibrary(library => deleteDeck(library, id));
-              }}
-              onSnapshot={name => changeLibrary((library, now) => takeSnapshot(library, name, now))}
-              onRestore={(deckId, snapshotId) => changeLibrary((library, now) => restoreSnapshot(library, deckId, snapshotId, now))}
-              onDeleteSnapshot={(deckId, snapshotId) => changeLibrary(library => deleteSnapshot(library, deckId, snapshotId))}
-            />
-          )}
-          {view === 'hand' && <HandTester key={state.library.activeId} deck={deck} tags={draft.tags} />}
-        </section>
+        {!choosing && preview && <HoverCard target={preview} />}
       </div>
-
-      {/* Below the wide layout the inspector has no column: the mouse shows a floating image, and a pin a small preview. */}
-      {!wide && hovered && poolIds.includes(hovered.card.id) && <HoverCard target={hovered} />}
-      {!wide && pinned && (
-        <aside className={styles.preview} aria-label={`${pinned.name} preview`}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- already cached by the image route; next/image adds nothing here. */}
-          {previewImage ? <img src={previewImage} alt={pinned.name} /> : <p>{pinned.name}</p>}
-          <div className={styles.row}>
-            <a href={`/card/${pinned.image}`} target="_blank" rel="noopener noreferrer">Details</a>
-            <button type="button" onClick={() => setPinned(null)}>Close preview</button>
-          </div>
-        </aside>
-      )}
-    </div>
+    </FitContext.Provider>
   );
 };
 

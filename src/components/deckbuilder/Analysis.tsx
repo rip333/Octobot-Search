@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Analysis as Result, Tally, analyze } from '@/deck/analysis';
+import { Analysis as Result, CountedCard, Tally, analyze } from '@/deck/analysis';
 import { RESOURCE_NAMES } from '@/deck/cardCues';
-import { Deck, HERO_KIT_SIZE, deckSize } from '@/deck/deck';
-import { countedCards } from '@/deck/library';
+import { Deck, HERO_KIT_SIZE, deckEntries, deckSize } from '@/deck/deck';
 import { heroById } from '@/utils/cardCatalog';
 import CardRulesText from '../card-rules-text/CardRulesText';
 import { aspectStyle } from './CardBits';
@@ -10,7 +9,7 @@ import styles from './Deckbuilder.module.css';
 
 const LETTER = Object.fromEntries(Object.entries(RESOURCE_NAMES).map(([letter, name]) => [name, letter]));
 
-export const averageText = ({ averageCost: { average, total, denominator } }: Result): string =>
+const averageText = ({ averageCost: { average, total, denominator } }: Result): string =>
   (average === null ? 'No printed numeric costs' : `${average.toFixed(2)} (${total} ÷ ${denominator} cards with a number)`);
 
 const Bars: React.FC<{ label: string; tallies: Tally[]; accent?: (key: string) => React.CSSProperties | undefined; icon?: (key: string) => React.ReactNode }> =
@@ -18,7 +17,7 @@ const Bars: React.FC<{ label: string; tallies: Tally[]; accent?: (key: string) =
     const highest = Math.max(1, ...tallies.map(({ count }) => count));
     return (
       <div className={styles.bars}>
-        <h4>{label}</h4>
+        <h3>{label}</h3>
         <ul aria-label={label}>
           {tallies.map(({ key, count }) => (
             <li key={key} aria-label={`${key}: ${count}`} style={accent?.(key)}>
@@ -31,6 +30,12 @@ const Bars: React.FC<{ label: string; tallies: Tally[]; accent?: (key: string) =
       </div>
     );
   };
+
+/** The hero's fixed cards and the chosen ones. */
+const countedCards = (deck: Deck, withKit: boolean): CountedCard[] => {
+  const kit = withKit && deck.heroId ? heroById(deck.heroId)?.kit ?? [] : [];
+  return [...kit.map(card => ({ card, copies: card.copies })), ...deckEntries(deck)];
+};
 
 /** Live counts, weighted by copies. */
 const Analysis: React.FC<{ deck: Deck }> = ({ deck }) => {
@@ -55,8 +60,7 @@ const Analysis: React.FC<{ deck: Deck }> = ({ deck }) => {
       </p>
       {hero && kitCopies !== HERO_KIT_SIZE && (
         <p className={styles.hint}>
-          Deck size counts {HERO_KIT_SIZE} for {hero.label}&apos;s own cards; this view counts the {kitCopies} copies listed,
-          so it shows {deckSize(deck) - HERO_KIT_SIZE + kitCopies} with hero cards where the deck size shows {deckSize(deck)}.
+          Deck size counts {HERO_KIT_SIZE} hero cards; {kitCopies} are listed, so this shows {deckSize(deck) - HERO_KIT_SIZE + kitCopies}, not {deckSize(deck)}.
         </p>
       )}
       {result.copies === 0 ? <p className={styles.hint}>Nothing to count yet.</p> : (
@@ -65,7 +69,7 @@ const Analysis: React.FC<{ deck: Deck }> = ({ deck }) => {
           <Bars label="Resource icons" tallies={result.byResource} icon={key => <CardRulesText text={`{${LETTER[key]}}`} />} />
           <Bars label="Aspect" tallies={result.byAspect} accent={aspectStyle} />
           <Bars label="Type" tallies={result.byType} />
-          <Bars label="Traits" tallies={result.byTrait.slice(0, 12)} />
+          <Bars label="Most common traits" tallies={result.byTrait.slice(0, 8)} />
         </div>
       )}
     </section>

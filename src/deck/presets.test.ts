@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_DECK } from './deck';
-import { NO_FILTER, filterPool } from './poolFilter';
-import { PRESETS_KEY, deletePreset, loadPresets, parsePresets, savePreset, storePresets } from './presets';
+import { NO_FILTER } from './poolFilter';
+import { MAX_PRESETS, PRESETS_KEY, deletePreset, loadPresets, parsePresets, savePreset, storePresets } from './presets';
 
-const allies = { ...NO_FILTER, search: 't:ally', scope: 'all' as const, sort: 'cost' as const };
+const allies = { ...NO_FILTER, search: 't:ally', sort: 'cost' as const };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -27,8 +26,17 @@ describe('filter presets', () => {
     expect(savePreset(first, '   ', allies).presets).toBe(first);
   });
 
+  it('refuses one more than it can keep, never dropping an old one, but still updates by name', () => {
+    const full = Array.from({ length: MAX_PRESETS }, (_, index) => ({ name: `Filter ${index}`, filter: allies }));
+    expect(savePreset(full, 'One more', allies)).toEqual({ presets: full, replaced: false, full: true });
+    const updated = savePreset(full, 'filter 0', NO_FILTER);
+    expect(updated.replaced).toBe(true);
+    expect(updated.presets).toHaveLength(MAX_PRESETS);
+    expect(updated.presets[0].filter).toEqual(NO_FILTER);
+  });
+
   it('drops invalid stored presets and survives unreadable storage', () => {
-    expect(parsePresets([{ name: 'ok', filter: allies }, { name: '', filter: allies }, { name: 'bad', filter: { scope: 'x' } }, 'junk', { name: 'OK', filter: allies }]))
+    expect(parsePresets([{ name: 'ok', filter: allies }, { name: '', filter: allies }, { name: 'bad', filter: { sort: 'x' } }, 'junk', { name: 'OK', filter: allies }]))
       .toEqual([{ name: 'ok', filter: allies }]);
     window.localStorage.setItem(PRESETS_KEY, '{not json');
     expect(loadPresets()).toEqual([]);
@@ -37,11 +45,5 @@ describe('filter presets', () => {
   it('reports a browser that refuses writes', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
     expect(storePresets(savePreset([], 'x', allies).presets)).toBe(false);
-  });
-
-  it('recomputes against the current hero, even to an empty list', () => {
-    const preset = { ...NO_FILTER, aspects: ['Aggression'] };
-    expect(filterPool({ ...EMPTY_DECK, aspects: ['Justice'] }, preset)).toEqual([]);
-    expect(filterPool({ ...EMPTY_DECK, aspects: ['Aggression'] }, preset).length).toBeGreaterThan(0);
   });
 });

@@ -1,5 +1,48 @@
 # Octobot Search TODO
 
+**Verified locally · 2026-12-21 · Codex** — All five retest fixes passed in the uncommitted tree on 5f2cf8d. Typecheck, lint, 834 unit tests and 101 repository Chrome tests plus six independent checks passed. No remaining blocker found in the reviewed behavior. Live build unverified by Codex due to Windows junction restrictions and Cerebro DNS. See PR16-verified-local.md beside START-HERE.md. Rip decides visual acceptance, commit, push and merge. This supersedes prior retest status.
+
+**2026-12-21 · Codex retest · Needs changes** — Local tree on 5f2cf8d. Original failures passed. All 832 unit tests and 98 existing Chrome fixture tests passed individually. Three new checks failed. Next fix invisible selection after paging and clipped saved filters. Reset discarded samples permanently on pile changes. Live build blocked by junction permissions and Cerebro DNS. See PR16-retest-2026-12-21.md and PR16-followup.e2e.ts beside START-HERE.md. Claude implements, Codex verifies, Rip decides on merge.
+
+**2026-12-21 · Claude · Retest fixes implemented, in PR 16** — All three new failures are fixed and have regression tests. Local checks and the live build pass. See REPORT.md. Next: Codex retest. Rip then asked for both Should fix items, also implemented:
+
+- [x] Page Down in a deck grouped by trait, tag or resource jumped back when the next page starts with a card already shown in an earlier group.
+- [x] Saving a 51st filter dropped the oldest one without saying so (`src/deck/presets.ts`).
+
+**2026-12-21 · Decided by Rip · Implemented by Claude, in PR 16** — No aspect selection at the top, and no eligibility warnings or checks. This supersedes the Eligible / All cards scope, the "Not allowed" labels and the hero aspect rules in DB-03, and the aspect parts of DB-02 and DB-16. Deck size and copy limits stay. See REPORT.md section 3c.
+
+**2026-12-21 · Decided by Rip · Implemented by Claude, in PR 16** — No Decks tab and no Maybe tab: the tool builds one deck for now. This removes DB-07 (maybe board) and DB-10 to DB-12 (deck library, snapshots, comparison). A Clear deck button, undoable, replaces New deck. Decks already stored in a browser are kept, not shown. See REPORT.md section 3e.
+
+## PR 16 follow-up · 2026-12-20 · Needs changes
+
+**Status 2026-12-21: the three fixes and DB-16 to DB-18 are implemented by Claude, in PR 16.** Local checks pass; see REPORT.md. Waiting for Codex retest and Rip's visual acceptance.
+
+Supersedes the original DB-02 inspector and scrolling plan. Keep DB-01 through DB-15 as history. Review baseline 5f2cf8d, branch feat/desktop-deckbuilder. Rip requested desktop only. Claude owns implementation and Codex retests. No approval to merge, publish, push or deploy from this handoff.
+
+### Must fix · Reproduced by Codex
+
+Start with the three failing tests supplied in the shared handoff folder. Run them from src/review.test.tsx in an isolated copy with `npm test -- src/review.test.tsx`. Move cases into the owning suites with the fixes. Verify each fails for the stated reason on the baseline.
+
+1. **Protect stored data before autosave.** src/deck/library.ts:58,115 and src/components/deckbuilder/Deckbuilder.tsx:194. A v1 library holding an unsupported v2 nested deck with two copies of 01087 was immediately rewritten as an empty v1 deck on mount. Validate nested drafts, snapshots and legacy payloads before enabling writes. Preserve original bytes on lossy reads, give a recovery notice and disable stale Play. Test one bad item among healthy siblings and migration twice.
+2. **Enforce immutable hero kits.** Deckbuilder.tsx:350,368 and Inspector.tsx:82. Pin Spider-Man's Backflip, switch to Wolverine and choose two copies in the old preview. The saved Wolverine deck now contains 01003 twice. Clear transient selection on hero changes, including undo. Enforce DECK_POOL membership at the edit and candidate boundaries independently of preview state. Keep legal hero exceptions and intentional off-aspect drafting. Test exports and Play as well as stored counts.
+3. **Invalidate stale hands.** HandTester.tsx:42 and Deckbuilder.tsx:508. Draw using Spider-Man, switch to Wolverine and the old hand survives without warning because both piles have equal length. Reset sample, chosen discards and invalid targets when physical card composition changes. Cover equal-size swaps, hero changes, undo and unavailable odds targets. Do not redraw on unrelated tag or filter edits.
+
+### Decided by Rip · Desktop revisions
+
+**DB-16 · Full-page hero selection.** A fresh deck opens a dedicated full-page hero chooser. Saved decks resume directly. Change hero reopens the chooser with Cancel and preserves the original draft until selection. Show a square to the left of every hero name and alter ego. Use the actual hero side, crop from the upper half of the card, then center-crop that region to a 1:1 square. For 710×1030 portrait art the source square is 515×515 starting near x=98, y=0. Never stretch. Allow per-identity focal offsets within that band. Check both Spider-Men, both Black Panthers, a multi-form identity and failed art. Search both names. Proposed compact multicolumn grid, keyboard selection and paging when needed. Preserve aspect rules, candidates and history on return.
+
+**DB-17 · Two columns, image-only previews.** Remove the permanent center column, both inspector dividers and the duplicate rules and metadata block. Reclaim its 25% width for results and deck. Mouseover displays only the full, readable card face, respects orientation and stays within the viewport clear of the active row and quantity buttons. Dismiss on exit, filtering, page or hero change. Retain equivalent keyboard previews. No empty placeholder or reserved preview space. Move tags, Maybe transfers and Details into compact row actions before removing Inspector. Keep text search, printed costs, icons, artwork and aspect accents. No guessed set colors.
+
+**DB-18 · Fit without scrolling.** Deckbuilder.module.css:326 gives the columns almost a full viewport below an existing header. Size the shell to the remaining viewport. Keep hero, count, undo, Play and key filters visible. Proposed behavior for overflow is measured page sizes with range, previous/next and keyboard navigation. Apply to hero grid, pool and long deck groups. Use compact tabs for secondary tools. Avoid hidden or clipped controls. Verify 1280×720, 1440×900 and 1920×1080 with full catalog, 50-card deck, long names, warnings, expanded kit, saved decks and hand view. Check document height, no required internal scrolling, access to last item, stable focus after edits, hover near edges and no overfetch. Include screenshots with and without preview.
+
+Run focused checks, then RUNNING.md in full including Chrome fixtures before the final live build. Replace REPORT.md with exact evidence on completion. Stop for Codex verification. Rip owns visual acceptance.
+
+### Codex verification · 2026-12-20
+
+Open PR 16 head matched 5f2cf8d, base a8240fb. Reviewed in a clean archive outside the original checkout. git diff --check passed. Focused src/deck 131/131, typecheck and lint passed. Default npm test had four 10-second hook timeouts. npm test -- --hookTimeout=30000 --maxWorkers=2 passed 807/807. The separate three-test reproduction failed all three expected assertions twice. Prior review fixes rechecked for snapshot retention and stats cleanup. Reviewed Claude's 1440 and 1920 desktop screenshots.
+
+Windows denied Turbopack junction creation in the standard fixture and live builds. With a temporary Webpack fixture config and ports 3237/3238, Chrome reported 95 individual passes including lazy art. Runner teardown stalled. No successful standard production build claimed. No code changes in the checkout. Pending documentation patch applies from the Search root, with git -c core.autocrlf=false apply --check before applying. Preserve concurrent changes.
+
 ## Desktop deckbuilder · 2026-12-20
 
 **Status 2026-12-20: DB-01 through DB-15 implemented by Claude in one PR (branch `feat/desktop-deckbuilder`), at Rip's direction to finish every slice and open a single PR.** Local checks pass; see REPORT.md. Not yet verified by Codex, not merged, not deployed. The slice notes below are kept as the specification Codex verifies against.

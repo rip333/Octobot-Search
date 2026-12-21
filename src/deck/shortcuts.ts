@@ -4,9 +4,9 @@ export type Shortcut =
   | { kind: 'move'; by: 1 | -1 }
   | { kind: 'set'; copies: number }
   | { kind: 'adjust'; by: 1 | -1 }
-  | { kind: 'pin' }
+  | { kind: 'preview' }
+  | { kind: 'page'; by: 1 | -1 }
   | { kind: 'dismiss' }
-  | { kind: 'maybe' }
   | { kind: 'undo' }
   | { kind: 'redo' };
 
@@ -34,11 +34,11 @@ export const isEditable = (target: EventTarget | null): boolean =>
 export const SHORTCUT_LEGEND: ReadonlyArray<[string, string]> = [
   ['/', 'Search'],
   ['↑ ↓', 'Move through the list'],
+  ['PgUp PgDn', 'Previous or next page'],
   ['0–3', 'Set copies'],
   ['+ −', 'Add or remove one'],
-  ['Space', 'Pin the card'],
-  ['M', 'Maybe board'],
-  ['Esc', 'Unpin, close'],
+  ['Space', 'Show or hide the picture'],
+  ['Esc', 'Hide the picture, close'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
 ];
@@ -46,9 +46,11 @@ export const SHORTCUT_LEGEND: ReadonlyArray<[string, string]> = [
 /**
  * The shortcut a key press means, or `null` to leave it to the browser: in
  * text fields, while an input method is composing, and with other modifiers.
+ * With `inEmptyField`, a field holding no text does not keep the key.
  */
-export const shortcutFor = (event: KeyLike): Shortcut | null => {
-  if (event.isComposing || event.altKey || isEditable(event.target)) return null;
+export const shortcutFor = (event: KeyLike, inEmptyField = false): Shortcut | null => {
+  if (event.isComposing || event.altKey) return null;
+  if (isEditable(event.target) && !(inEmptyField && (event.target as HTMLInputElement).value === '')) return null;
   const key = event.key;
   const command = event.ctrlKey || event.metaKey;
 
@@ -62,11 +64,12 @@ export const shortcutFor = (event: KeyLike): Shortcut | null => {
     case '/': return { kind: 'focus-search' };
     case 'ArrowDown': return { kind: 'move', by: 1 };
     case 'ArrowUp': return { kind: 'move', by: -1 };
+    case 'PageDown': return { kind: 'page', by: 1 };
+    case 'PageUp': return { kind: 'page', by: -1 };
     case '+': case '=': return { kind: 'adjust', by: 1 };
     case '-': case '_': return { kind: 'adjust', by: -1 };
     case 'Escape': return { kind: 'dismiss' };
-    case ' ': return event.repeat || PRESSABLE.has(tagOf(event.target)) ? null : { kind: 'pin' };
-    case 'm': case 'M': return event.repeat ? null : { kind: 'maybe' };
+    case ' ': return event.repeat || PRESSABLE.has(tagOf(event.target)) ? null : { kind: 'preview' };
     case '0': case '1': case '2': case '3': return event.repeat || event.shiftKey ? null : { kind: 'set', copies: Number(key) };
     default: return null;
   }

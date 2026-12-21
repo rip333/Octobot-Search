@@ -10,7 +10,7 @@ import sharedStyles from '@/styles/Shared.module.css';
 const Deckbuilder = dynamic(() => import('@/components/deckbuilder/Deckbuilder'), { ssr: false, loading: () => <Loading /> });
 
 const DeckbuilderPage: React.FC = () => (
-  <div>
+  <div className={sharedStyles.fitted}>
     <PageMeta title="Deckbuilder" description="Build a Marvel Champions deck and copy it as text for the Marvel Champions simulator." />
     <div className={sharedStyles.masthead}>
       <Header miniLogo={true} />

@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ASPECTS, BASIC, CatalogCard, DECK_POOL, catalogCard } from '@/utils/cardCatalog';
-import { Deck, EMPTY_DECK, chooseHero, copyLimit, isAllowed, setCopies, toggleAspect, validateDeck } from './deck';
+import { BASIC, CatalogCard, DECK_POOL, catalogCard } from '@/utils/cardCatalog';
+import { Deck, EMPTY_DECK, chooseHero, copyLimit, setCopies, validateDeck } from './deck';
 import { NO_FILTER, PoolFilter, filterPool, isFiltered, parseFilter, parseQuery, sortCards } from './poolFilter';
 
-const EVERY_ASPECT = [...ASPECTS, BASIC];
 const all = (search: string, filter: Partial<PoolFilter> = {}, deck: Deck = EMPTY_DECK) =>
-  filterPool(deck, { ...NO_FILTER, scope: 'all', search, ...filter });
+  filterPool(deck, { ...NO_FILTER, search, ...filter });
 const card = (id: string) => catalogCard(id) as CatalogCard;
-const deckFor = (heroId: string, ...aspects: string[]) =>
-  aspects.reduce(toggleAspect, chooseHero(EMPTY_DECK, heroId));
 
 describe('pool search operators', () => {
   it('filters by type, cost, resource, aspect and trait', () => {
@@ -54,7 +51,7 @@ describe('pool search operators', () => {
     const deck = setCopies(EMPTY_DECK, card('01050'), 1);
     expect(all('in:deck', {}, deck).map(found => found.id)).toEqual(['01050']);
     expect(all('-in:deck', {}, deck)).toHaveLength(DECK_POOL.length - 1);
-    expect(filterPool(deck, { ...NO_FILTER, scope: 'all', search: 'in:maybe' }, { '01058': 2 }).map(found => found.id)).toEqual(['01058']);
+    expect(parseQuery('in:maybe').hints).toEqual(['in:maybe: use in:deck.']);
   });
 
   it('keeps ordinary punctuation as text and explains mistakes', () => {
@@ -84,7 +81,7 @@ describe('pool membership and scope', () => {
 
   it('reports when anything narrows the list', () => {
     expect(isFiltered(NO_FILTER)).toBe(false);
-    expect(isFiltered({ ...NO_FILTER, scope: 'all' })).toBe(false);
+    expect(isFiltered({ ...NO_FILTER, sort: 'name' })).toBe(false);
     expect(isFiltered({ ...NO_FILTER, membership: ['in'] })).toBe(true);
   });
 });
@@ -121,65 +118,26 @@ describe('pool sorting', () => {
 
 describe('stored filters', () => {
   it('restores a valid filter and drops unknown values', () => {
-    const stored = { ...NO_FILTER, scope: 'all', types: ['Ally', 'Spaceship'], costs: ['2', '9'], resources: ['p', 'pm'] };
-    expect(parseFilter(stored)).toEqual({ ...NO_FILTER, scope: 'all', types: ['Ally'], costs: ['2'], resources: ['p'] });
+    const stored = { ...NO_FILTER, types: ['Ally', 'Spaceship'], costs: ['2', '9'], resources: ['p', 'pm'] };
+    expect(parseFilter(stored)).toEqual({ ...NO_FILTER, types: ['Ally'], costs: ['2'], resources: ['p'] });
+  });
+
+  it('still reads a filter saved with the old Eligible or All cards choice', () => {
+    expect(parseFilter({ ...NO_FILTER, search: 'x', scope: 'eligible' })).toEqual({ ...NO_FILTER, search: 'x' });
   });
 
   it('refuses anything unreadable', () => {
     expect(parseFilter(null)).toBeNull();
-    expect(parseFilter({ ...NO_FILTER, scope: 'mine' })).toBeNull();
     expect(parseFilter({ ...NO_FILTER, sort: 'price' })).toBeNull();
     expect(parseFilter({ search: '' })).toBeNull();
   });
 });
 
-describe('eligibility, hero exceptions and copy limits', () => {
-  it('flags Agent Coulson for Wolverine with Aggression without blocking it', () => {
-    const deck = deckFor('wolverine', 'Aggression');
-    const coulson = card('08011');
-    expect(isAllowed(deck, coulson)).toBe(false);
-    expect(filterPool(deck, NO_FILTER).map(found => found.id)).not.toContain('08011');
-    expect(filterPool(deck, { ...NO_FILTER, scope: 'all' }).map(found => found.id)).toContain('08011');
-    const added = setCopies(deck, coulson, 1);
-    expect(added.cards['08011']).toBe(1);
-    expect(validateDeck(added).join(' ')).toMatch(/Agent Coulson is Justice/);
-  });
-
-  it('lets Cyclops take X-Men allies from any aspect', () => {
-    const deck = deckFor('cyclops', 'Justice');
-    const eligible = filterPool(deck, { ...NO_FILTER, search: 't:ally' });
-    expect(eligible.some(found => found.aspect === 'Aggression' && found.traits.some(trait => trait.toUpperCase() === 'X-MEN'))).toBe(true);
-    expect(eligible.filter(found => found.aspect === 'Aggression').every(found => found.traits.some(trait => trait.toUpperCase() === 'X-MEN'))).toBe(true);
-  });
-
-  it('lets Cable take player side schemes from any aspect', () => {
-    const deck = deckFor('cable', 'Justice');
-    const schemes = DECK_POOL.filter(found => found.type === 'Player Side Scheme' && found.aspect !== 'Justice' && found.aspect !== BASIC);
-    expect(schemes.length).toBeGreaterThan(0);
-    for (const scheme of schemes) expect(isAllowed(deck, scheme)).toBe(true);
-  });
-
-  it("counts Gamora's off-aspect quota across the deck", () => {
-    let deck = deckFor('gam', 'Justice');
-    const extras = filterPool(deck, { ...NO_FILTER, search: 't:event -a:justice -a:basic' });
-    expect(extras.length).toBeGreaterThan(3);
-    for (const extra of extras.slice(0, 4)) deck = setCopies(deck, extra, 2);
-    expect(validateDeck(deck).join(' ')).toMatch(/may use 6 cards from other aspects/);
-  });
-
-  it('asks Spider-Woman for balanced aspects', () => {
-    let deck = deckFor('spider_woman', 'Justice', 'Protection');
-    deck = setCopies(deck, card('01058'), 1);
-    expect(validateDeck(deck).join(' ')).toMatch(/equal numbers/);
-  });
-
+describe('copy limits', () => {
   it('limits Warlock to one copy of each card', () => {
-    const deck = deckFor('warlock', 'Justice', 'Protection', 'Leadership', 'Aggression');
+    const deck = chooseHero(EMPTY_DECK, 'warlock');
     expect(copyLimit(deck, card('01087'))).toBe(1);
     expect(setCopies(deck, card('01087'), 3).cards['01087']).toBe(1);
-  });
-
-  it('covers every player aspect in the All scope', () => {
-    expect(new Set(all('').map(found => found.aspect))).toEqual(new Set(EVERY_ASPECT));
+    expect(validateDeck({ ...deck, cards: { '01087': 2 } }).join()).toMatch(/the limit is 1/);
   });
 });

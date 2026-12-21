@@ -6,7 +6,7 @@ export interface FilterPreset { name: string; filter: PoolFilter }
 
 export const PRESETS_KEY = 'octobot-deck-filters';
 export const MAX_PRESET_NAME = 40;
-const MAX_PRESETS = 50;
+export const MAX_PRESETS = 50;
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export const cleanPresetName = (name: string): string => name.replace(/\s+/g, ' ').trim().slice(0, MAX_PRESET_NAME);
@@ -25,13 +25,14 @@ export const parsePresets = (value: unknown): FilterPreset[] => {
   return presets.slice(0, MAX_PRESETS);
 };
 
-/** A name already in use is updated in place rather than duplicated. */
-export const savePreset = (presets: FilterPreset[], name: string, filter: PoolFilter): { presets: FilterPreset[]; replaced: boolean } => {
+/** A name already in use is updated in place rather than duplicated. `full` when there is no room for a new one. */
+export const savePreset = (presets: FilterPreset[], name: string, filter: PoolFilter): { presets: FilterPreset[]; replaced: boolean; full?: boolean } => {
   const clean = cleanPresetName(name);
   if (!clean) return { presets, replaced: false };
   const at = presets.findIndex(preset => sameName(preset.name, clean));
   if (at >= 0) return { presets: presets.map((preset, index) => (index === at ? { name: clean, filter } : preset)), replaced: true };
-  return { presets: [...presets, { name: clean, filter }].slice(-MAX_PRESETS), replaced: false };
+  if (presets.length >= MAX_PRESETS) return { presets, replaced: false, full: true };
+  return { presets: [...presets, { name: clean, filter }], replaced: false };
 };
 
 export const deletePreset = (presets: FilterPreset[], name: string): FilterPreset[] =>

@@ -55,8 +55,8 @@ const ExportPanel: React.FC<{ deck: Deck; heroLabel: string | null }> = ({ deck,
   const marvelCdb = useMemo(() => formatMarvelCdbText(deck), [deck]);
 
   return (
-    <details className={styles.export}>
-      <summary><h2>Export</h2></summary>
+    <section className={styles.export} aria-labelledby="export-heading">
+      <h2 id="export-heading" className={styles.visuallyHidden}>Export</h2>
       <CopyTarget
         name="MarvelCDB"
         text={marvelCdb.text}
@@ -92,7 +92,7 @@ const ExportPanel: React.FC<{ deck: Deck; heroLabel: string | null }> = ({ deck,
           </div>
         )}
       </CopyTarget>
-    </details>
+    </section>
   );
 };
 

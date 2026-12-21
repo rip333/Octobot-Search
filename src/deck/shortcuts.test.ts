@@ -15,9 +15,11 @@ describe('deckbuilder shortcuts', () => {
     expect(shortcutFor(press('4'))).toBeNull();
     expect(shortcutFor(press('+'))).toEqual({ kind: 'adjust', by: 1 });
     expect(shortcutFor(press('-'))).toEqual({ kind: 'adjust', by: -1 });
-    expect(shortcutFor(press(' '))).toEqual({ kind: 'pin' });
+    expect(shortcutFor(press(' '))).toEqual({ kind: 'preview' });
+    expect(shortcutFor(press('PageDown'))).toEqual({ kind: 'page', by: 1 });
+    expect(shortcutFor(press('PageUp'))).toEqual({ kind: 'page', by: -1 });
     expect(shortcutFor(press('Escape'))).toEqual({ kind: 'dismiss' });
-    expect(shortcutFor(press('m'))).toEqual({ kind: 'maybe' });
+    expect(shortcutFor(press('m'))).toBeNull();
     expect(shortcutFor(press('z', { ctrlKey: true }))).toEqual({ kind: 'undo' });
     expect(shortcutFor(press('Z', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'redo' });
     expect(shortcutFor(press('z', { metaKey: true }))).toEqual({ kind: 'undo' });
@@ -36,7 +38,7 @@ describe('deckbuilder shortcuts', () => {
     expect(shortcutFor(press('c', { ctrlKey: true }))).toBeNull();
   });
 
-  it('lets Space press a focused button instead of pinning', () => {
+  it('lets Space press a focused button instead of showing the picture', () => {
     expect(shortcutFor(press(' ', { target: target('BUTTON') }))).toBeNull();
   });
 

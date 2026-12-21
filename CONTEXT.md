@@ -48,10 +48,10 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
   `src/data/marvelcdb-import.json`, the pack names only `src/deck/marvelCdbText.ts` reads.
 - `src/deck/` — deck rules, export text and browser storage for `/deckbuilder`. Pure modules: `cardCues.ts`
   (aspect color, printed cost with X as -1, resource icons, an empty verified set-mark seam), `poolFilter.ts`
-  (scope, chips, `t:`/`c<=`/`r:`/`a:`/`trait:`/`text:`/`in:` operators and stable sort), `draft.ts` (maybe board,
-  tags, undo history), `library.ts` (versioned `octobot-deck-library`, mirrored as the plain active deck to
-  `octobot-deck`, which Play reads; snapshots and comparison), `analysis.ts`, `presets.ts`, `shortcuts.ts` and
-  `draw.ts` (opening hands from Play's own pile placement). Drafts, candidates and tags never reach export or Play.
+  (chips, `t:`/`c<=`/`r:`/`a:`/`trait:`/`text:`/`in:` operators and stable sort), `draft.ts` (tags,
+  undo history), `library.ts` (versioned `octobot-deck-library`, mirrored as the plain active deck to
+  `octobot-deck`, which Play reads; the page builds one deck and keeps any others stored), `analysis.ts`, `presets.ts`, `shortcuts.ts` and
+  `draw.ts` (opening hands from Play's own pile placement). Tags never reach export or Play.
 - `src/play/table.ts` — the play area's state. Every change goes through `applyAction`; a randomized test
   proves no action loses or duplicates a card. `importCards.ts` turns a page, deck, or list into piles.
 - `src/play/encounterLink.ts`, `src/utils/encounter.ts` — the `/encounter` page's link and selection rules. The address

@@ -1,54 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { CatalogCard, catalogCard } from '@/utils/cardCatalog';
-import { EMPTY_DECK, chooseHero, toggleAspect } from './deck';
+import { EMPTY_DECK, chooseHero } from './deck';
 import {
-  Draft, EMPTY_DRAFT, addTag, allTags, moveToCandidates, moveToDeck, parseDraft, record, redo, removeTag, setCandidateCopies,
-  setDeckCopies, startHistory, toggleCandidate, undo,
+  Draft, EMPTY_DRAFT, addTag, allTags, parseDraft, record, redo, removeTag, setDeckCopies, startHistory, undo,
 } from './draft';
 
 const card = (id: string) => catalogCard(id) as CatalogCard;
 const nick = card('01084'); // Nick Fury, limit 1
 const energy = card('01087'); // Haymaker, limit 3
-const warlock = { ...EMPTY_DRAFT, deck: chooseHero(EMPTY_DECK, 'warlock') };
 
-describe('maybe board', () => {
-  it('toggles a candidate without touching the deck', () => {
-    const once = toggleCandidate(EMPTY_DRAFT, energy);
-    expect(once.candidates).toEqual({ '01087': 1 });
-    expect(once.deck).toBe(EMPTY_DRAFT.deck);
-    expect(toggleCandidate(once, energy).candidates).toEqual({});
+describe('cards a player may not choose', () => {
+  const backflip = catalogCard('01003') as CatalogCard; // Spider-Man's own kit card.
+
+  it('never puts a hero kit card into the deck', () => {
+    const draft = { ...EMPTY_DRAFT, deck: chooseHero(EMPTY_DECK, 'wolverine') };
+    expect(setDeckCopies(draft, backflip, 2)).toBe(draft);
   });
 
-  it('moves only what the limit allows and keeps the rest', () => {
-    let draft = setDeckCopies(EMPTY_DRAFT, energy, 2);
-    draft = setCandidateCopies(draft, energy, 3);
-    draft = moveToDeck(draft, energy);
-    expect(draft.deck.cards['01087']).toBe(3);
-    expect(draft.candidates['01087']).toBe(2);
-    expect(moveToDeck(draft, energy)).toBe(draft);
-  });
-
-  it('respects a singleton hero when moving', () => {
-    const draft = moveToDeck(setCandidateCopies(warlock, energy, 3), energy);
-    expect(draft.deck.cards['01087']).toBe(1);
-    expect(draft.candidates['01087']).toBeUndefined();
-    const full = setCandidateCopies(draft, energy, 1);
-    expect(moveToDeck(full, energy)).toBe(full);
-  });
-
-  it('moves every copy from the deck to the board', () => {
-    const draft = moveToCandidates(setCandidateCopies(setDeckCopies(EMPTY_DRAFT, energy, 2), energy, 1), energy);
-    expect(draft.deck.cards['01087']).toBeUndefined();
-    expect(draft.candidates['01087']).toBe(3);
-  });
-
-  it('undoes a move on both sides in one step', () => {
-    const before = setCandidateCopies(EMPTY_DRAFT, nick, 1);
-    let history = startHistory<Draft>(before);
-    history = record(history, moveToDeck(history.present, nick));
-    expect(history.present.deck.cards['01084']).toBe(1);
-    history = undo(history);
-    expect(history.present).toBe(before);
+  it('still lets a stored kit card go', () => {
+    const draft = { ...EMPTY_DRAFT, deck: { ...EMPTY_DECK, cards: { '01003': 2 } } };
+    expect(setDeckCopies(draft, backflip, 1).deck.cards['01003']).toBe(1);
+    expect(setDeckCopies(draft, backflip, 3).deck.cards['01003']).toBe(2);
   });
 });
 
@@ -68,7 +40,7 @@ describe('tags', () => {
 
 describe('stored drafts', () => {
   it('reads what it wrote, and drops unknown cards and bad values', () => {
-    const draft = addTag(setCandidateCopies(setDeckCopies({ ...EMPTY_DRAFT, deck: toggleAspect(chooseHero(EMPTY_DECK, 'spider_man'), 'Justice') }, energy, 2), nick, 1), '01087', 'ramp');
+    const draft = addTag(setDeckCopies({ ...EMPTY_DRAFT, candidates: { '01084': 1 }, deck: { ...chooseHero(EMPTY_DECK, 'spider_man'), aspects: ['Justice'] } }, energy, 2), '01087', 'ramp');
     expect(parseDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft);
     expect(parseDraft({ deck: draft.deck, candidates: { '99999': 1, '01087': 'two', '01084': 20 }, tags: { '99999': ['x'], '01087': [3, 'ok'] } }))
       .toEqual({ deck: draft.deck, candidates: {}, tags: { '01087': ['ok'] } });
