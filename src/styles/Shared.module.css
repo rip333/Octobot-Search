@@ -34,6 +34,11 @@
     }
 }
 
+/* A tool that fills the window leaves no room below it. */
+@media (min-width: 1200px) and (min-height: 640px) {
+    .fitted > footer { display: none; }
+}
+
 /* A pill group: its name in the margin column, its pills beside it. */
 .group {
     padding-block: var(--space-4) var(--space-5);

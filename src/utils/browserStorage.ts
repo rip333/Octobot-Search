@@ -7,6 +7,28 @@ export const readStored = (key: string): unknown => {
   }
 };
 
+/** What a read found, so a caller can refuse to overwrite data it could not read. */
+export type StoredRead =
+  | { status: 'missing' }
+  | { status: 'found'; value: unknown }
+  | { status: 'unreadable' }
+  | { status: 'blocked' };
+
+export const readStoredResult = (key: string): StoredRead => {
+  let text: string | null;
+  try {
+    text = window.localStorage.getItem(key);
+  } catch {
+    return { status: 'blocked' };
+  }
+  if (text === null) return { status: 'missing' };
+  try {
+    return { status: 'found', value: JSON.parse(text) };
+  } catch {
+    return { status: 'unreadable' };
+  }
+};
+
 /** Returns false when the browser refused to store it. */
 export const writeStored = (key: string, value: unknown): boolean => {
   try {

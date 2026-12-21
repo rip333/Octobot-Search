@@ -41,13 +41,14 @@ const drag = async (page: Page, from: Locator, to: Locator) => {
 test('a deck is built, exported, kept through a refresh, and played', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/deckbuilder');
-  await page.getByRole('combobox', { name: 'Hero' }).selectOption('spider_man');
-  await page.getByRole('button', { name: 'Justice', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Find a hero' }).fill('Peter Parker');
+  await page.getByRole('button', { name: 'Spider-Man Peter Parker' }).click();
   await page.getByRole('searchbox', { name: 'Name, trait or card text' }).fill('nick fury');
   await page.locator('section', { has: page.getByRole('heading', { name: 'Cards', exact: true }) })
-    .getByRole('button', { name: 'Add one Nick Fury', exact: true }).click();
+    .getByRole('button', { name: 'Add Nick Fury', exact: true }).click();
   await expect(page.getByText('16 of 40-50 cards')).toBeVisible();
 
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   await page.getByRole('button', { name: 'Copy for the simulator' }).click();
   await expect(page.getByText(/then choose Spider-Man \(Peter Parker\)/)).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('1x Nick Fury');
@@ -55,7 +56,7 @@ test('a deck is built, exported, kept through a refresh, and played', async ({ p
   await page.reload();
   await expect(page.getByText('16 of 40-50 cards')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Play this deck here' }).click();
+  await page.getByRole('link', { name: 'Play this deck' }).click();
   await expect(stack(page, /^Hand 1 deck 16 cards, Face-down player card$/)).toBeVisible();
   await expect(stack(page, 'Peter Parker')).toBeVisible();
   // The request has left the address, so a refresh does not add the deck twice.
@@ -1188,7 +1189,8 @@ for (const path of ['/deckbuilder', '/play']) {
       await draw(page);
       for (const name of ['Damage counter', 'Threat counter', 'All purpose counter', 'Acceleration counter', 'First player token', 'Health tracker', 'Stunned status card']) await palette(page, name).click();
     } else {
-      await page.getByRole('combobox', { name: 'Hero' }).selectOption('spider_man');
+      await page.getByRole('searchbox', { name: 'Find a hero' }).fill('Peter Parker');
+  await page.getByRole('button', { name: 'Spider-Man Peter Parker' }).click();
     }
     expect((await new AxeBuilder({ page }).include('main').analyze()).violations.map(({ id, nodes }) => [id, nodes[0].html])).toEqual([]);
     await page.setViewportSize({ width: 320, height: 700 });

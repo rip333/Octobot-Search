@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Deck } from '@/deck/deck';
 import { formatDeckText } from '@/deck/deckText';
 import { formatMarvelCdbText } from '@/deck/marvelCdbText';
@@ -56,8 +55,8 @@ const ExportPanel: React.FC<{ deck: Deck; heroLabel: string | null }> = ({ deck,
   const marvelCdb = useMemo(() => formatMarvelCdbText(deck), [deck]);
 
   return (
-    <section aria-labelledby="export-heading" className={styles.export}>
-      <h2 id="export-heading">Export</h2>
+    <section className={styles.export} aria-labelledby="export-heading">
+      <h2 id="export-heading" className={styles.visuallyHidden}>Export</h2>
       <CopyTarget
         name="MarvelCDB"
         text={marvelCdb.text}
@@ -93,7 +92,6 @@ const ExportPanel: React.FC<{ deck: Deck; heroLabel: string | null }> = ({ deck,
           </div>
         )}
       </CopyTarget>
-      <p><Link href="/play?add=/deckbuilder">Play this deck here</Link></p>
     </section>
   );
 };

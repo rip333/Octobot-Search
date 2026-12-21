@@ -1,5 +1,109 @@
 # Octobot Search TODO
 
+**Verified locally · 2026-12-21 · Codex** — All five retest fixes passed in the uncommitted tree on 5f2cf8d. Typecheck, lint, 834 unit tests and 101 repository Chrome tests plus six independent checks passed. No remaining blocker found in the reviewed behavior. Live build unverified by Codex due to Windows junction restrictions and Cerebro DNS. See PR16-verified-local.md beside START-HERE.md. Rip decides visual acceptance, commit, push and merge. This supersedes prior retest status.
+
+**2026-12-21 · Codex retest · Needs changes** — Local tree on 5f2cf8d. Original failures passed. All 832 unit tests and 98 existing Chrome fixture tests passed individually. Three new checks failed. Next fix invisible selection after paging and clipped saved filters. Reset discarded samples permanently on pile changes. Live build blocked by junction permissions and Cerebro DNS. See PR16-retest-2026-12-21.md and PR16-followup.e2e.ts beside START-HERE.md. Claude implements, Codex verifies, Rip decides on merge.
+
+**2026-12-21 · Claude · Retest fixes implemented, in PR 16** — All three new failures are fixed and have regression tests. Local checks and the live build pass. See REPORT.md. Next: Codex retest. Rip then asked for both Should fix items, also implemented:
+
+- [x] Page Down in a deck grouped by trait, tag or resource jumped back when the next page starts with a card already shown in an earlier group.
+- [x] Saving a 51st filter dropped the oldest one without saying so (`src/deck/presets.ts`).
+
+**2026-12-21 · Decided by Rip · Implemented by Claude, in PR 16** — No aspect selection at the top, and no eligibility warnings or checks. This supersedes the Eligible / All cards scope, the "Not allowed" labels and the hero aspect rules in DB-03, and the aspect parts of DB-02 and DB-16. Deck size and copy limits stay. See REPORT.md section 3c.
+
+**2026-12-21 · Decided by Rip · Implemented by Claude, in PR 16** — No Decks tab and no Maybe tab: the tool builds one deck for now. This removes DB-07 (maybe board) and DB-10 to DB-12 (deck library, snapshots, comparison). A Clear deck button, undoable, replaces New deck. Decks already stored in a browser are kept, not shown. See REPORT.md section 3e.
+
+## PR 16 follow-up · 2026-12-20 · Needs changes
+
+**Status 2026-12-21: the three fixes and DB-16 to DB-18 are implemented by Claude, in PR 16.** Local checks pass; see REPORT.md. Waiting for Codex retest and Rip's visual acceptance.
+
+Supersedes the original DB-02 inspector and scrolling plan. Keep DB-01 through DB-15 as history. Review baseline 5f2cf8d, branch feat/desktop-deckbuilder. Rip requested desktop only. Claude owns implementation and Codex retests. No approval to merge, publish, push or deploy from this handoff.
+
+### Must fix · Reproduced by Codex
+
+Start with the three failing tests supplied in the shared handoff folder. Run them from src/review.test.tsx in an isolated copy with `npm test -- src/review.test.tsx`. Move cases into the owning suites with the fixes. Verify each fails for the stated reason on the baseline.
+
+1. **Protect stored data before autosave.** src/deck/library.ts:58,115 and src/components/deckbuilder/Deckbuilder.tsx:194. A v1 library holding an unsupported v2 nested deck with two copies of 01087 was immediately rewritten as an empty v1 deck on mount. Validate nested drafts, snapshots and legacy payloads before enabling writes. Preserve original bytes on lossy reads, give a recovery notice and disable stale Play. Test one bad item among healthy siblings and migration twice.
+2. **Enforce immutable hero kits.** Deckbuilder.tsx:350,368 and Inspector.tsx:82. Pin Spider-Man's Backflip, switch to Wolverine and choose two copies in the old preview. The saved Wolverine deck now contains 01003 twice. Clear transient selection on hero changes, including undo. Enforce DECK_POOL membership at the edit and candidate boundaries independently of preview state. Keep legal hero exceptions and intentional off-aspect drafting. Test exports and Play as well as stored counts.
+3. **Invalidate stale hands.** HandTester.tsx:42 and Deckbuilder.tsx:508. Draw using Spider-Man, switch to Wolverine and the old hand survives without warning because both piles have equal length. Reset sample, chosen discards and invalid targets when physical card composition changes. Cover equal-size swaps, hero changes, undo and unavailable odds targets. Do not redraw on unrelated tag or filter edits.
+
+### Decided by Rip · Desktop revisions
+
+**DB-16 · Full-page hero selection.** A fresh deck opens a dedicated full-page hero chooser. Saved decks resume directly. Change hero reopens the chooser with Cancel and preserves the original draft until selection. Show a square to the left of every hero name and alter ego. Use the actual hero side, crop from the upper half of the card, then center-crop that region to a 1:1 square. For 710×1030 portrait art the source square is 515×515 starting near x=98, y=0. Never stretch. Allow per-identity focal offsets within that band. Check both Spider-Men, both Black Panthers, a multi-form identity and failed art. Search both names. Proposed compact multicolumn grid, keyboard selection and paging when needed. Preserve aspect rules, candidates and history on return.
+
+**DB-17 · Two columns, image-only previews.** Remove the permanent center column, both inspector dividers and the duplicate rules and metadata block. Reclaim its 25% width for results and deck. Mouseover displays only the full, readable card face, respects orientation and stays within the viewport clear of the active row and quantity buttons. Dismiss on exit, filtering, page or hero change. Retain equivalent keyboard previews. No empty placeholder or reserved preview space. Move tags, Maybe transfers and Details into compact row actions before removing Inspector. Keep text search, printed costs, icons, artwork and aspect accents. No guessed set colors.
+
+**DB-18 · Fit without scrolling.** Deckbuilder.module.css:326 gives the columns almost a full viewport below an existing header. Size the shell to the remaining viewport. Keep hero, count, undo, Play and key filters visible. Proposed behavior for overflow is measured page sizes with range, previous/next and keyboard navigation. Apply to hero grid, pool and long deck groups. Use compact tabs for secondary tools. Avoid hidden or clipped controls. Verify 1280×720, 1440×900 and 1920×1080 with full catalog, 50-card deck, long names, warnings, expanded kit, saved decks and hand view. Check document height, no required internal scrolling, access to last item, stable focus after edits, hover near edges and no overfetch. Include screenshots with and without preview.
+
+Run focused checks, then RUNNING.md in full including Chrome fixtures before the final live build. Replace REPORT.md with exact evidence on completion. Stop for Codex verification. Rip owns visual acceptance.
+
+### Codex verification · 2026-12-20
+
+Open PR 16 head matched 5f2cf8d, base a8240fb. Reviewed in a clean archive outside the original checkout. git diff --check passed. Focused src/deck 131/131, typecheck and lint passed. Default npm test had four 10-second hook timeouts. npm test -- --hookTimeout=30000 --maxWorkers=2 passed 807/807. The separate three-test reproduction failed all three expected assertions twice. Prior review fixes rechecked for snapshot retention and stats cleanup. Reviewed Claude's 1440 and 1920 desktop screenshots.
+
+Windows denied Turbopack junction creation in the standard fixture and live builds. With a temporary Webpack fixture config and ports 3237/3238, Chrome reported 95 individual passes including lazy art. Runner teardown stalled. No successful standard production build claimed. No code changes in the checkout. Pending documentation patch applies from the Search root, with git -c core.autocrlf=false apply --check before applying. Preserve concurrent changes.
+
+## Desktop deckbuilder · 2026-12-20
+
+**Status 2026-12-20: DB-01 through DB-15 implemented by Claude in one PR (branch `feat/desktop-deckbuilder`), at Rip's direction to finish every slice and open a single PR.** Local checks pass; see REPORT.md. Not yet verified by Codex, not merged, not deployed. The slice notes below are kept as the specification Codex verifies against.
+
+### Claude pickup
+
+Work at `E:\Development\Github Repos\Octobot\Octobot-Search`. Read REPORT.md first (the Dec 16 integration is earlier work), git status and history, parent and repo AGENTS.md, this section, CONTEXT.md, RUNNING.md, the relevant installed Next.js guide, and the closest tests. See `obsidian/Octobot-Search/Executive/Desktop deckbuilder.md` for rationale. Check actual source against baseline 4164891. Preserve dirty work. One writer, one named slice per handoff. Start DB-01. Inspect existing artwork, token sources and print IDs, add fixtures, implement only its visual vocabulary and existing-row integration, check it, then stop. No layout rewrite in DB-01.
+
+Rip wants desktop speed and recognizable Champions art, colors and symbols throughout. Keep the navy theme, compact controls, existing responsive fallback and keyboard behavior. Mobile redesign and dedicated accessibility work are deferred. Keep hero rules in src/deck/deck.ts, official data only, HTTP under src/api, stable card and printing IDs, browser-only drafts and existing export semantics. No analytics, cloud sync, new dependencies, campaign assets, unrelated refactors or global search changes. Keep the large catalog scoped to the existing dynamic boundary. No staging, committing, pushing, deploying or editing vaults.
+
+### P0 · Recognize, compare and edit cards
+
+**DB-01 · Printed visual cues.** Reuse CARD_CLASSIFICATIONS in src/utils/cardVocabulary.ts (map catalog 'Pool to Pool), CardRulesText, ChampionsIcons.ttf and officialImageSource as used by HoverCard. Add small lazy artwork crops to visible pool and deck rows, identity art from the hero in setAside, aspect accents on controls and rows, printed cost and repeated p/m/e/w icons in printed order. Keep names and subtitles. Distinguish zero, absent cost and confirmed variable cost. Reserve dimensions and fall back to text when images fail. Never fetch per-row metadata or load the whole image catalog.
+
+Use set marks and colors only when keyed to a verified set or printing. Check existing local assets and record provenance. CatalogCard.set is null for DECK_POOL. A verified product name from the existing MarvelCDB pack lookup is a pack label, not a set. For missing colors, use neutral labeled marks or omit unknowns. If no mapping exists, include a tested optional mapping seam and report the coverage gap. Do not guess from card names or reprint IDs. Apply the same treatment in later slices. Check all six player colors, hero kit, multi-resource card, same-title variants, null set, reprint and broken image. Capture before/after at 1440×900 and 1920×1080. Check image requests before and after scrolling.
+
+**DB-02 · Desktop workspace.** Build on DB-01 in Deckbuilder.tsx, CardPool.tsx, HoverCard.tsx and Deckbuilder.module.css. Compact hero/aspects, save state, count, warnings and Play stay visible. Start near 45/25/30 browser/inspector/deck, use minimum widths, resize/reset dividers and remember valid preferences. Collapse inspector first on narrower desktop. Keep existing small-screen behavior. Independent scroll, sticky search and deck totals. Show full uncropped image, rules via CardRulesText, traits and verified product details in inspector. Hover or focus previews, click pins, Escape unpins. Clear stale selections on filter changes. Move export into a disclosure without changing formats. Check 1280, 1440 and 1920 widths, long names, delayed images, no overlay obscuring adjacent rows, and aim for 15 visible results at 1080p.
+
+**DB-03 · Eligibility and quantities.** Separate deck aspects from Eligible / All cards scope. Aspect filters narrow the chosen scope. In deck / Outside deck are independent membership filters on selectable cards. Default Eligible uses isAllowed, preserve hero exceptions and aggregate validation. Annotate an incompatible card before addition in All and after addition in Deck. Never silently remove cards or prohibit the existing draft/export workflow. Use one quantity control in both lists, 0 through copyLimit, compact toggle for one and stepper for unusual limits. Never edit fixed kits. Test Wolverine/Aggression + Agent Coulson, Cyclops X-Men ally, Cable, Gamora quota, Spider-Woman balance and Warlock singleton. Preserve scroll and query after changes.
+
+### P1 · Shorten the edit loop
+
+**DB-04 · Sorting and query syntax.** Extend src/deck/poolFilter.ts locally with pure parsing and tests. Preserve existing plain search and relevance. Support t:ally, c<=2, r:physical, a:basic, trait:x-men, text:"draw 1 card", in:deck and leading negation. Combine terms by AND and values within one chip group by OR. Keep eligibility explicit. Show invalid operator hints without dropping ordinary punctuation. Add stable sort by name, type, cost, aspect, resource and copies, then name and ID. Sort before paging. Reset filters in one action. Check null costs, quote errors, duplicate titles, page boundaries and mixed queries.
+
+**DB-05 · History and shortcuts.** Centralize reversible draft edits. One quantity change or hero/aspect change is one undo step. Clear redo on divergent edits. Keep filters, focus and scroll independent. Slash focuses search, arrows move selection, 0–3 set legal counts, +/- adjust, Space pins, Escape dismisses, Ctrl+Z and Ctrl+Shift+Z undo/redo. Ignore editable targets, composition and conflicting modifiers. Never override browser text undo. Check list end, filtered-out selection, copy limits and key repeat. Test search → add three → change to one → undo → redo in both lists.
+
+**DB-06 · Reusable filters.** Name, save, recall and delete local query/chip/sort presets. Keep deck contents and hero selection untouched. Show a compact shortcut legend. Validate restored values and recompute against current hero, including an empty result. Test reload, duplicate name handling, invalid storage and a browser refusing writes. Store no query telemetry.
+
+### P2 · Tune a deck
+
+**DB-07 · Maybe board.** Add a separate local candidate list by stable card ID with quantities. M toggles candidacy on the selected row without changing deck count. Explicit move transfers copies atomically, respecting limits and retaining any remainder. Undo restores both sides. Keep candidates and their art out of deck totals, validation, export and Play. Test reload, start over, limit overflow and a move followed by undo. Keep draft metadata separate from Deck v1.
+
+**DB-08 · Grouping and tags.** Default type, then cost, aspect, resource, trait or user tag. Show group counts, collapsible headings, printed glyphs and colored chips. Keep fixed kit distinct. Multi-membership views may repeat rows, never inflate deck totals. Assign and remove local tags by ID. Test repeated icons, two traits, untagged cards, reload and synchronized quantities across groups.
+
+**DB-09 · Live analysis.** Extract existing stats into Deck / Analysis views. Count weighted copies by cost, resource, type, aspect and trait. Show average printed numeric cost with its denominator, and separate unknown costs. Toggle kit included vs selected only. Explain differences from deck-size validation, particularly special kits. Use matching aspect accents and resource symbols. Check empty, all-null, double-resource, repeated trait and special-kit fixtures against hand counts. Defer draws to P4.
+
+### P3 · Keep and compare local versions
+
+**DB-10 · Safe local library storage.** Inspect src/deck/storage.ts, src/utils/browserStorage.ts and src/play/loadImport.ts together. Introduce versioned local records with stable IDs, active pointer, draft, candidates and tags. Preserve octobot-deck until a validated migration succeeds. Make migration idempotent. Keep loadDeck returning the active plain Deck for Play. Avoid overwriting unreadable data on mount. Test populated v1, repeated load, corrupt or newer version, quota failure, stale tab and Play import. Keep an unsaved warning and prevent playing a stale draft.
+
+**DB-11 · Library controls.** Name, create, rename, duplicate and switch decks. Show hero art, aspect badges, count and last change. Replace destructive New deck behavior with a separate draft. Deep-copy candidates and tags, isolate undo per deck and never write another draft during switching. Check identical names, rapid switching, reload and failed saves. No account or server.
+
+**DB-12 · Snapshots and comparison.** Save immutable named snapshots and compare two versions by canonical ID. Show added/removed copy deltas with art, hero/aspect changes, cost and resource deltas with the same denominators as Analysis. Distinguish kit changes. Restore as a new draft. Test same-title cards, one-to-three copies, changed hero, unchanged decks and snapshot isolation.
+
+### P4 · Test an opening hand
+
+**DB-13 · Draw model and evidence.** Inspect play import, startsAside, hero kit, extra deck, Setup, Permanent and identity data. Reuse existing placement logic. Document available hand-size and setup evidence before assuming any default. Implement a pure physical-copy draw pile with injectable shuffle. Permit manual hand size and explicitly labeled generic simulations when hero automation lacks evidence. Do not invent hero-specific rules. Test copy conservation, separate piles, tiny decks, special kits and deterministic draws.
+
+**DB-14 · Hand tester and Play.** Show full card faces, select discards, replace from the remaining pile before returning discards, allow one mulligan per sample, reset and redraw. Explain assumptions and insufficient cards. Never mutate the saved deck or current play table during sampling. Keep the existing explicit Play action and verify it imports the intended active deck. Test no immediate redraw of the same physical copy, duplicates, reset, deck switch and unchanged exports.
+
+**DB-15 · Opening odds.** Let players select a card or group and show probability of at least one hit before a mulligan, using the same eligible physical pile and hand size. Compute exact sampling without replacement. Show N, hits and draw count beside the result. Count overlapping matches once per physical copy. Test 2 hits among 5 drawing 2 gives 70%, zero hits, all hits and impossible draws. No implied post-mulligan or special-setup guarantees.
+
+### Completion gate for every slice
+
+1. Claude records baseline HEAD and dirty paths. Write a failing regression case for each bug before fixing. Run focused Vitest tests first, e.g. `npx vitest run src/deck/deck.test.ts src/deck/poolFilter.test.ts`, plus changed suites. Add browser coverage in e2e/deckbuilder.e2e.ts or the relevant Play tests. Keep existing phone and accessibility checks passing.
+2. Follow RUNNING.md sequentially. Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e`, then `npm run build` and `git diff --check`. E2E uses Chrome and fixture builds on ports 3217/3218. Final build needs live Cerebro. Record a blocked build separately. Run `npm audit --omit=dev --audit-level=info` for dependency/security work.
+3. Compare against the named scope and owning docs. On completed verification replace REPORT.md with ID, baseline, files, before/after, tests and exact totals, proof paths, limitations and next proposed ID. For a blocker report it directly and preserve the prior completed report. Stop after one slice.
+4. Codex independently checks report ID and diff including untracked work, reruns focused and full checks, exercises desktop states and compares visual proof. Record Verified, Needs changes or Blocked with date, evidence and next action in TODO and the Search vault. No automatic advancement on Claude's report. Before offering merge review the full branch diff with ponytail-review and recheck previous findings. Rip decides visual acceptance and publication.
+
+---
+
 ## Outcome
 
 Improve official-card search quality and close the two small regressions identified in the 2026-08-17

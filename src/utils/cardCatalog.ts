@@ -143,6 +143,21 @@ export const catalogCardsNamed = (name: string): CatalogCard[] => BY_NAME.get(no
 /** Product names to the first two digits of their card codes. */
 const PACKS = new Map(Object.entries(raw.packs as Record<string, string[]>).map(([name, codes]) => [normalizeSearchText(name), codes]));
 
+const PACK_NAMES_BY_CODE = new Map<string, string[]>();
+for (const [name, codes] of Object.entries(raw.packs as Record<string, string[]>)) {
+  for (const code of codes) PACK_NAMES_BY_CODE.set(code, [...(PACK_NAMES_BY_CODE.get(code) ?? []), name]);
+}
+
+/**
+ * The product a card number was printed in, from MarvelCDB's pack list: a
+ * pack label, not a set. `null` when its first two digits name no product or
+ * more than one.
+ */
+export const packLabelOf = (id: string): string | null => {
+  const names = PACK_NAMES_BY_CODE.get(id.slice(0, 2)) ?? [];
+  return names.length === 1 ? names[0] : null;
+};
+
 /** The hero a `Name (Pack)` line means, or `null`. */
 export const heroInPack = (name: string, pack: string): Hero | null => {
   const codes = PACKS.get(normalizeSearchText(pack)) ?? [];

@@ -1,187 +1,469 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { GroupBy } from '@/deck/analysis';
+import { identityImage } from '@/deck/cardCues';
+import { EMPTY_DECK, MAX_DECK_SIZE, MIN_DECK_SIZE, chooseHero, copyLimit, deckSize, validateDeck } from '@/deck/deck';
 import {
-  Deck, EMPTY_DECK, MAX_DECK_SIZE, MIN_DECK_SIZE, aspectCountFor, chooseHero, copyLimit, deckEntries, deckSize,
-  setCopies, toggleAspect, validateDeck,
-} from '@/deck/deck';
-import { loadDeck, saveDeck } from '@/deck/storage';
-import { ASPECTS, CatalogCard, HEROES, NEWEST_PACK, heroById } from '@/utils/cardCatalog';
-import { officialImageSource } from '@/utils/cardImage';
-import CardRulesText from '../card-rules-text/CardRulesText';
+  Draft, EMPTY_DRAFT, History, addTag, record, redo, removeTag, setDeckCopies, startHistory, undo,
+} from '@/deck/draft';
+import { LEGACY_DECK_KEY, LIBRARY_KEY, Library, activeDeck, libraryWith, loadLibrary, saveLibrary, updateActiveDraft } from '@/deck/library';
+import { NO_FILTER, PoolFilter, filterPool } from '@/deck/poolFilter';
+import { FilterPreset, MAX_PRESETS, cleanPresetName, deletePreset, loadPresets, savePreset, storePresets } from '@/deck/presets';
+import { moveSelection, shortcutFor } from '@/deck/shortcuts';
+import { CatalogCard, catalogCard, heroById } from '@/utils/cardCatalog';
+import Analysis from './Analysis';
+import { CardArt } from './CardBits';
 import CardPool from './CardPool';
+import { PreviewSource, rowId } from './CardRow';
+import DeckList, { KitList, deckRowKeys } from './DeckList';
 import ExportPanel from './ExportPanel';
+import HandTester from './HandTester';
+import HeroChooser from './HeroChooser';
+import HoverCard, { HoverTarget, targetFor } from './HoverCard';
+import { FitContext, PagerHandle, useRoomBelow } from './Paged';
 import styles from './Deckbuilder.module.css';
 
-const RESOURCES = [['p', 'Physical'], ['m', 'Mental'], ['e', 'Energy'], ['w', 'Wild']] as const;
+/** At this size and above the page fits the screen: two columns, paged lists, no scrolling. */
+const WIDE = '(min-width: 1200px) and (min-height: 640px)';
+const subscribe = (query: string) => (notify: () => void) => {
+  const media = window.matchMedia(query);
+  media.addEventListener('change', notify);
+  return () => media.removeEventListener('change', notify);
+};
+const useMedia = (query: string): boolean =>
+  useSyncExternalStore(useMemo(() => subscribe(query), [query]), () => window.matchMedia(query).matches, () => false);
 
-const groupByType = <T extends { card: CatalogCard }>(entries: T[]): Array<[string, T[]]> => {
-  const groups = new Map<string, T[]>();
-  for (const entry of [...entries].sort((a, b) => a.card.name.localeCompare(b.card.name))) {
-    groups.set(entry.card.type, [...(groups.get(entry.card.type) ?? []), entry]);
+/* ---------- Draft state ---------- */
+
+interface State {
+  library: Library;
+  history: History<Draft>;
+}
+
+type Action =
+  | { type: 'edit'; change: (draft: Draft) => Draft }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'reset' };
+
+const withHistory = (state: State, history: History<Draft>): State =>
+  (history === state.history ? state : { ...state, history, library: updateActiveDraft(state.library, history.present, Date.now()) });
+
+const reducer = (state: State, action: Action): State => {
+  switch (action.type) {
+    case 'edit': return withHistory(state, record(state.history, action.change(state.history.present)));
+    case 'undo': return withHistory(state, undo(state.history));
+    case 'redo': return withHistory(state, redo(state.history));
+    case 'reset': return { library: libraryWith(EMPTY_DRAFT, Date.now()), history: startHistory(EMPTY_DRAFT) };
   }
-  return [...groups].sort(([a], [b]) => a.localeCompare(b));
 };
 
-const DeckStats: React.FC<{ entries: Array<{ card: CatalogCard; copies: number }> }> = ({ entries }) => {
-  const costs = ['0', '1', '2', '3', '4', '5+'].map((label, cost) => ({
-    label,
-    count: entries.reduce((sum, { card, copies }) =>
-      (card.type !== 'Resource' && card.cost !== null && Math.min(Math.max(card.cost, 0), 5) === cost ? sum + copies : sum), 0),
-  }));
-  const highest = Math.max(1, ...costs.map(({ count }) => count));
+type SaveState = 'saved' | 'failed' | 'readonly' | 'stale';
 
-  return (
-    <div className={styles.stats}>
-      <ul className={styles.curve} aria-label="Cards by cost">
-        {costs.map(({ label, count }) => (
-          <li key={label} aria-label={`Cost ${label}: ${count}`}>
-            <span aria-hidden="true">{count}</span>
-            <span aria-hidden="true" className={styles.bar} style={{ height: `${(count / highest) * 48}px` }} />
-            <span aria-hidden="true">{label}</span>
-          </li>
-        ))}
-      </ul>
-      <ul className={styles.resources} aria-label="Resources in the deck">
-        {RESOURCES.map(([icon, name]) => {
-          const count = entries.reduce((sum, { card, copies }) => sum + copies * card.resources.split(icon).length - copies, 0);
-          return (
-            <li key={icon} aria-label={`${name}: ${count}`}>
-              <span aria-hidden="true"><CardRulesText text={`{${icon}}`} /> {count}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
+/** Shown only when this deck is not being saved. */
+const SAVE_TEXT: Record<SaveState, string | null> = {
+  saved: null,
+  failed: 'Not saved: this browser refused. Copy the deck before you leave.',
+  readonly: 'Not saving.',
+  stale: 'Another tab changed your deck. Reload this page; changes here are not saved.',
 };
 
-/** Loaded only in the browser, so the saved deck can be read before the first render. */
+type View = 'deck' | 'kit' | 'analysis' | 'hand' | 'export';
+
+/** One line of a list. A card in several deck groups has several lines, and only one is selected. */
+interface Selection { list: string; key: string }
+interface Preview { target: HoverTarget; list: string }
+type Previews = Record<PreviewSource, Preview | null>;
+const NO_PREVIEW: Previews = { hover: null, focus: null, hold: null };
+
+/** The selected row, or `null` when it is on another page or in a hidden panel. */
+const shownRow = ({ list, key }: Selection): HTMLElement | null => {
+  const row = document.querySelector<HTMLElement>(`[data-row="${rowId(list, idOfKey(key))}"][data-selected]`);
+  return row && (row.checkVisibility?.() ?? true) ? row : null;
+};
+
+/** A card id from a list line's key: `group:id` for deck lines, the id itself elsewhere. */
+const idOfKey = (key: string): string => key.slice(key.lastIndexOf(':') + 1);
+
+/** Loaded only in the browser, so saved decks can be read before the first render. */
 const Deckbuilder: React.FC = () => {
-  const [deck, setDeck] = useState<Deck>(loadDeck);
-  const [canSave, setCanSave] = useState(true);
+  const [loaded] = useState(() => loadLibrary());
+  const [state, dispatch] = useReducer(reducer, null, () => ({
+    library: loaded.library, history: startHistory(activeDeck(loaded.library).draft),
+  }));
+  const [saveState, setSaveState] = useState<SaveState>(loaded.writable ? 'saved' : 'readonly');
+  const [writable, setWritable] = useState(loaded.writable);
+  const stale = useRef(false);
+  const draft = state.history.present;
+  const { deck } = draft;
+
+  const [filter, setFilter] = useState<PoolFilter>(NO_FILTER);
+  const [selected, setSelected] = useState<Selection | null>(null);
+  const [previews, setPreviews] = useState<Previews>(NO_PREVIEW);
+  const [openActions, setOpenActions] = useState<string | null>(null);
+  const [view, setView] = useState<View>('deck');
   const [tab, setTab] = useState<'pool' | 'deck'>('pool');
-  const [preview, setPreview] = useState<CatalogCard | null>(null);
+  const [groupBy, setGroupBy] = useState<GroupBy>('type');
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [presets, setPresets] = useState<FilterPreset[]>(loadPresets);
+  const [presetStatus, setPresetStatus] = useState('');
+  const [showProblems, setShowProblems] = useState(false);
+  /** Open for a change of hero; a deck with nothing in it asks for one on its own. */
+  const [changingHero, setChangingHero] = useState(false);
+  const [heroless, setHeroless] = useState(false);
+  const wide = useMedia(WIDE);
+  const builder = useRef<HTMLDivElement>(null);
+  const room = useRoomBelow(builder, wide);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const poolPager = useRef<PagerHandle>(null);
+  const deckPager = useRef<PagerHandle>(null);
+  const kitPager = useRef<PagerHandle>(null);
 
   useEffect(() => {
-    // Storage is outside React; a refusal is the one thing it reports back.
-    const saved = saveDeck(deck);
-    queueMicrotask(() => setCanSave(saved));
-  }, [deck]);
+    if (stale.current || !writable) return;
+    // Storage is outside React; whether it accepted the write is the one thing it reports back.
+    const saved = saveLibrary(state.library);
+    queueMicrotask(() => setSaveState(saved ? 'saved' : 'failed'));
+  }, [state.library, writable]);
 
-  const hero = deck.heroId ? heroById(deck.heroId) : null;
-  const chosen = deckEntries(deck);
-  const everything = [...(hero?.kit ?? []).map(card => ({ card, copies: card.copies })), ...chosen];
-  const size = deckSize(deck);
-  const problems = validateDeck(deck);
-  const needed = aspectCountFor(deck.heroId);
-  const change = (card: CatalogCard, copies: number) => setDeck(current => setCopies(current, card, copies));
-  const image = preview && officialImageSource(preview.image);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== LIBRARY_KEY && event.key !== LEGACY_DECK_KEY && event.key !== null) return;
+      stale.current = true;
+      setSaveState('stale');
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
-  const startOver = () => {
-    if (window.confirm('Start a new deck? This clears the current one.')) setDeck(EMPTY_DECK);
+  useEffect(() => {
+    if (saveState === 'saved') return undefined;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saveState]);
+
+  const clearTransient = () => {
+    setPreviews(NO_PREVIEW);
+    setSelected(null);
+    setOpenActions(null);
   };
 
+  // A new hero, by choice or undo, ends every preview and selection of the old one.
+  const [heroShown, setHeroShown] = useState(deck.heroId);
+  if (heroShown !== deck.heroId) {
+    setHeroShown(deck.heroId);
+    clearTransient();
+  }
+
+  const hero = deck.heroId ? heroById(deck.heroId) : null;
+  const identityArt = hero && identityImage(hero);
+  const size = deckSize(deck);
+  const problems = validateDeck(deck);
+  const choosing = changingHero || (deck.heroId === null && size === 0 && !heroless);
+
+  const matches = useMemo(() => filterPool(deck, filter), [deck, filter]);
+  const poolIds = useMemo(() => matches.map(card => card.id), [matches]);
+  const deckKeys = useMemo(() => deckRowKeys(draft, groupBy, collapsed), [draft, groupBy, collapsed]);
+  const kitIds = useMemo(() => hero?.kit.map(card => card.id) ?? [], [hero]);
+  const keysOf = useCallback((list: string): string[] =>
+    ({ pool: poolIds, deck: deckKeys, kit: kitIds }[list] ?? []), [poolIds, deckKeys, kitIds]);
+  /** A selection the list no longer shows is no selection. */
+  const current = selected && keysOf(selected.list).includes(selected.key) ? selected : null;
+
+  const shownPreview = previews.hover ?? previews.hold ?? previews.focus;
+  const preview = shownPreview && keysOf(shownPreview.list).some(key => idOfKey(key) === shownPreview.target.card.id) ? shownPreview.target : null;
+
+  const edit = useCallback((change: (draft: Draft) => Draft) => dispatch({ type: 'edit', change }), []);
+  const changeCopies = (card: CatalogCard, copies: number) => edit(draft => setDeckCopies(draft, card, copies));
+  /** Saving is off because the stored data is damaged; only deleting that data turns it on again. */
+  const damaged = saveState === 'readonly' && loaded.resettable === true;
+
+  /** Starts over at the hero chooser. One undo step brings the hero and cards back; tags stay. */
+  const clearDeck = () => {
+    if (damaged) {
+      if (!window.confirm('Delete all saved deck data in this browser and start with an empty deck? This cannot be undone.')) return;
+      dispatch({ type: 'reset' });
+      setWritable(true);
+    } else {
+      edit(draft => ({ ...draft, deck: EMPTY_DECK }));
+    }
+    setHeroless(false);
+    setChangingHero(false);
+    clearTransient();
+  };
+
+  const onFilter = (next: PoolFilter) => {
+    setFilter(next);
+    clearTransient();
+  };
+  /** Turning a page leaves its selected row behind; a selection in the other list stays. */
+  const onPageChange = (list: string) => {
+    setPreviews(NO_PREVIEW);
+    setOpenActions(null);
+    setSelected(chosen => (chosen?.list === list ? null : chosen));
+  };
+
+  /** A click on the name that is already held hides the picture; anything else shows it. */
+  const previewFor = (list: string) => (target: HoverTarget | null, source: PreviewSource) => setPreviews(shown => {
+    if (!target) return shown[source] === null ? shown : { ...shown, [source]: null };
+    if (source === 'hold' && shown.hold?.target.card.id === target.card.id) return { ...shown, hold: null, focus: null };
+    return { ...shown, [source]: { target, list } };
+  });
+  const selectIn = (list: string) => (key: string) => setSelected({ list, key });
+
+  const actionsFor = (card: CatalogCard, key: string) => ({
+    open: openActions === key,
+    onOpen: (open: boolean) => setOpenActions(open ? key : null),
+    tags: draft.tags[card.id] ?? [],
+    onAddTag: (tag: string) => edit(draft => addTag(draft, card.id, tag)),
+    onRemoveTag: (tag: string) => edit(draft => removeTag(draft, card.id, tag)),
+  });
+
+  /** A row the keyboard moved to; focused once it has rendered as selected. */
+  const focusRequest = useRef<string | null>(null);
+  useEffect(() => {
+    if (!current || focusRequest.current !== rowId(current.list, current.key)) return;
+    focusRequest.current = null;
+    shownRow(current)?.querySelector('button')?.focus({ preventScroll: true });
+  }, [current]);
+
+  const latest = useRef({ current, keysOf, deck, preview, previews, openActions, choosing, changingHero, edit });
+  useEffect(() => {
+    latest.current = { current, keysOf, deck, preview, previews, openActions, choosing, changingHero, edit };
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const { current: held, keysOf: keys, deck: open, preview: shown, previews: all, openActions: actions, choosing: busy, changingHero: changing, edit: apply } = latest.current;
+      // An empty deck opens on the chooser with its search focused; undo and redo still work there.
+      const empty = busy && !changing;
+      const shortcut = shortcutFor(event, empty);
+      if (!shortcut || (busy && !(empty && (shortcut.kind === 'undo' || shortcut.kind === 'redo')))) return;
+      // Keys act on the row the player can see. A resize or an edit can move the selected one to another page.
+      const chosenRow = held && shownRow(held);
+      const chosen = chosenRow ? held : null;
+      const card = chosen ? catalogCard(idOfKey(chosen.key)) : null;
+      const editable = card && chosen && (chosen.list === 'pool' || chosen.list === 'deck') ? card : null;
+      const list = chosen?.list ?? 'pool';
+
+      switch (shortcut.kind) {
+        case 'focus-search':
+          setTab('pool');
+          searchRef.current?.focus();
+          break;
+        case 'move': {
+          // With nothing selected the list is the pool, whose keys are card IDs.
+          const key = chosen
+            ? moveSelection(keys(list), chosen.key, shortcut.by)
+            : idOfKey(document.querySelector<HTMLElement>(`[data-row^="${list}:"]`)?.dataset.row ?? '');
+          if (!key) return;
+          // A resting mouse must not keep its own picture over the one the keys now show.
+          setPreviews(NO_PREVIEW);
+          setOpenActions(null);
+          focusRequest.current = rowId(list, key);
+          setSelected({ list, key });
+          break;
+        }
+        case 'page': {
+          const lines = { pool: poolPager, deck: deckPager, kit: kitPager }[list]?.current?.turn(shortcut.by);
+          const first = lines?.find(key => keys(list).includes(key));
+          if (!first) return;
+          focusRequest.current = rowId(list, first);
+          setSelected({ list, key: first });
+          break;
+        }
+        case 'set':
+          if (!editable || shortcut.copies > copyLimit(open, editable)) return;
+          apply(draft => setDeckCopies(draft, editable, shortcut.copies));
+          break;
+        case 'adjust':
+          if (!editable) return;
+          apply(draft => setDeckCopies(draft, editable, (draft.deck.cards[editable.id] ?? 0) + shortcut.by));
+          break;
+        case 'preview': {
+          if (!card || !chosen || !chosenRow) return;
+          const target = all.hold?.target.card.id === card.id ? null : targetFor(card, chosenRow);
+          setPreviews(previous => ({ ...previous, focus: null, hold: target && { target, list: chosen.list } }));
+          break;
+        }
+        case 'dismiss':
+          if (actions) setOpenActions(null);
+          else if (shown) setPreviews(NO_PREVIEW);
+          else if (chosen) setSelected(null);
+          else return;
+          break;
+        case 'undo':
+          dispatch({ type: 'undo' });
+          break;
+        case 'redo':
+          dispatch({ type: 'redo' });
+          break;
+      }
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const savePresetNamed = (name: string): boolean => {
+    const { presets: next, replaced, full } = savePreset(presets, name, filter);
+    if (full) {
+      setPresetStatus(`Not saved: ${MAX_PRESETS} saved filters is the most. Delete one first.`);
+      return false;
+    }
+    setPresets(next);
+    const label = cleanPresetName(name);
+    setPresetStatus(!storePresets(next) ? 'This browser refused to save filters.' : replaced ? `Updated "${label}".` : `Saved "${label}".`);
+    return true;
+  };
+  const applyPreset = (preset: FilterPreset) => {
+    onFilter(preset.filter);
+    setPresetStatus(`Using "${preset.name}".`);
+  };
+  const removePreset = (name: string) => {
+    const next = deletePreset(presets, name);
+    setPresets(next);
+    setPresetStatus(storePresets(next) ? `Deleted "${name}".` : 'This browser refused to save filters.');
+  };
+
+  const canPlay = saveState === 'saved' && (deck.heroId !== null || size > 0);
+  const notice = loaded.notice && saveState === 'readonly' ? loaded.notice : SAVE_TEXT[saveState];
+  const kitCount = hero ? hero.kit.reduce((sum, card) => sum + card.copies, 0) : 0;
+  const views: Array<[View, string]> = [
+    ['deck', `Deck ${size}`], ['kit', `Hero kit ${kitCount}`],
+    ['analysis', 'Analysis'], ['hand', 'Hand'], ['export', 'Export'],
+  ];
+  const changeView = (next: View) => {
+    setView(next);
+    clearTransient();
+  };
+  const listProps = (list: string) => ({
+    selectedKey: current?.list === list ? current.key : null,
+    onPreview: previewFor(list),
+    onSelect: selectIn(list),
+    onPageChange: () => onPageChange(list),
+  });
+
+  const chooser = choosing && (
+    <HeroChooser
+      current={deck.heroId}
+      onCancel={changingHero ? () => setChangingHero(false) : undefined}
+      onSkip={deck.heroId === null ? () => {
+        setHeroless(true);
+        setChangingHero(false);
+      } : undefined}
+      onChoose={heroId => {
+        if (heroId !== deck.heroId) edit(draft => ({ ...draft, deck: chooseHero(draft.deck, heroId) }));
+        setChangingHero(false);
+      }}
+    />
+  );
+
   return (
-    <div className={styles.builder}>
-      <div className={styles.setup}>
-        <label>
-          Hero
-          <select value={deck.heroId ?? ''} onChange={event => setDeck(current => chooseHero(current, event.target.value || null))}>
-            <option value="">Choose a hero</option>
-            {HEROES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-        </label>
-        <div role="group" aria-label={`Aspect (choose ${needed})`} className={styles.row}>
-          <span aria-hidden="true">{needed === 1 ? 'Aspect' : `${needed} aspects`}</span>
-          {ASPECTS.map(aspect => (
-            <button
-              key={aspect}
-              type="button"
-              className={styles.toggle}
-              aria-pressed={deck.aspects.includes(aspect)}
-              onClick={() => setDeck(current => toggleAspect(current, aspect))}
-            >
-              {aspect}
-            </button>
-          ))}
+    <FitContext.Provider value={wide}>
+      <div
+        ref={builder}
+        className={styles.builder}
+        data-wide={wide || undefined}
+        data-fit={room !== null || undefined}
+        style={room !== null ? { height: room } : undefined}
+        onKeyDown={event => {
+          if (choosing && changingHero && event.key === 'Escape') setChangingHero(false);
+        }}
+      >
+        <div className={styles.setup}>
+          {identityArt ? <CardArt key={identityArt} image={identityArt} type="Hero" size="identity" /> : <span className={styles.noHero} aria-hidden="true">?</span>}
+          <div className={styles.heroName}>
+            <strong>{hero ? hero.label : 'No hero'}</strong>
+            {!choosing && <button type="button" onClick={() => setChangingHero(true)}>{hero ? 'Change hero' : 'Choose a hero'}</button>}
+          </div>
+          <div className={styles.summary}>
+            <span role="status" aria-label="Deck size">{size} of {MIN_DECK_SIZE}-{MAX_DECK_SIZE} cards</span>
+            {problems.length > 0 ? (
+              <span className={styles.problemsBox}>
+                <button type="button" className={styles.warning} aria-expanded={showProblems} onClick={() => setShowProblems(open => !open)} onBlur={() => setShowProblems(false)}>
+                  {problems.length} to fix
+                </button>
+                {showProblems && (
+                  <ul className={`${styles.notice} ${styles.problems}`} aria-label="Things to fix">
+                    {problems.map(problem => <li key={problem}>{problem}</li>)}
+                  </ul>
+                )}
+              </span>
+            ) : <span className={styles.ready}>Ready</span>}
+            <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={state.history.past.length === 0} onClick={() => dispatch({ type: 'undo' })}>↶</button>
+            <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={state.history.future.length === 0} onClick={() => dispatch({ type: 'redo' })}>↷</button>
+            <button type="button" className={styles.clear} title={damaged ? 'Delete the saved data and start over.' : 'Remove the hero and every card. Undo brings them back.'} disabled={!damaged && deck.heroId === null && size === 0} onClick={clearDeck}>Clear deck</button>
+            {canPlay
+              ? <Link className={styles.playLink} href="/play?add=/deckbuilder">Play this deck</Link>
+              : <span className={styles.hint} title="Play reads the saved deck, so it waits until this one is saved.">Play waits for a saved deck</span>}
+          </div>
+          {notice && <p className={styles.saveNote} role="alert">{notice}</p>}
         </div>
-      </div>
-      <p className={styles.hint}>
-        {canSave ? 'Your deck is saved in this browser only.' : 'This browser is not saving your deck. Copy it before you leave.'}
-        {' '}Cards through {NEWEST_PACK}.
-      </p>
 
-      <div className={styles.tabs} role="group" aria-label="View">
-        <button type="button" aria-pressed={tab === 'pool'} onClick={() => setTab('pool')}>Cards</button>
-        <button type="button" aria-pressed={tab === 'deck'} onClick={() => setTab('deck')}>Deck ({size})</button>
-      </div>
-
-      <div className={styles.columns} data-tab={tab}>
-        <CardPool deck={deck} onChange={change} onPreview={setPreview} />
-
-        <section aria-labelledby="deck-heading" className={styles.deck}>
-          <div className={styles.deckHeader}>
-            <h2 id="deck-heading">Deck</h2>
-            <span role="status">{size} of {MIN_DECK_SIZE}-{MAX_DECK_SIZE} cards</span>
-            <button type="button" onClick={startOver}>New deck</button>
-          </div>
-
-          {problems.length > 0
-            ? <ul className={styles.notice} aria-label="Things to fix">{problems.map(problem => <li key={problem}>{problem}</li>)}</ul>
-            : <p className={styles.ready}>This deck is legal.</p>}
-
-          {groupByType(chosen).map(([type, entries]) => (
-            <div key={type}>
-              <h3>{type} ({entries.reduce((sum, { copies }) => sum + copies, 0)})</h3>
-              <ul className={styles.list}>
-                {entries.map(({ card, copies }) => (
-                  <li key={card.id}>
-                    <button type="button" className={styles.name} onClick={() => setPreview(card)}>
-                      {copies}x {card.name}
-                    </button>
-                    <span className={styles.stepper}>
-                      <button type="button" aria-label={`Remove one ${card.name}`} onClick={() => change(card, copies - 1)}>−</button>
-                      <button
-                        type="button"
-                        aria-label={`Add one ${card.name}`}
-                        disabled={copies >= copyLimit(deck, card)}
-                        onClick={() => change(card, copies + 1)}
-                      >+</button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+        {chooser || (
+          <>
+            <div className={styles.tabs} role="group" aria-label="View">
+              <button type="button" aria-pressed={tab === 'pool'} onClick={() => setTab('pool')}>Cards</button>
+              <button type="button" aria-pressed={tab === 'deck'} onClick={() => setTab('deck')}>Deck ({size})</button>
             </div>
-          ))}
 
-          {hero && (
-            <details>
-              <summary>{hero.label}&apos;s own cards (included)</summary>
-              <ul className={styles.list}>
-                {hero.kit.map(card => (
-                  <li key={card.id}>
-                    <button type="button" className={styles.name} onClick={() => setPreview(card)}>{card.copies}x {card.name}</button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+            <div className={styles.columns} data-tab={tab}>
+              <CardPool
+                deck={deck}
+                tags={draft.tags}
+                filter={filter}
+                onFilter={onFilter}
+                matches={matches}
+                searchRef={searchRef}
+                onChange={changeCopies}
+                actionsFor={card => actionsFor(card, `pool:${card.id}`)}
+                presets={{ presets, status: presetStatus, onSave: savePresetNamed, onApply: applyPreset, onDelete: removePreset }}
+                pager={poolPager}
+                {...listProps('pool')}
+              />
 
-          {everything.length > 0 && <DeckStats entries={everything} />}
-          <ExportPanel deck={deck} heroLabel={hero?.label ?? null} />
-        </section>
+              <section aria-labelledby="deck-heading" className={styles.deck}>
+                <h2 id="deck-heading" className={styles.visuallyHidden}>Deck</h2>
+                <div role="group" aria-label="Deck view" className={styles.viewTabs}>
+                  {views.map(([value, label]) => (
+                    <button key={value} type="button" aria-pressed={view === value} onClick={() => changeView(value)}>{label}</button>
+                  ))}
+                </div>
+
+                {view === 'deck' && (
+                  <DeckList
+                    draft={draft}
+                    groupBy={groupBy}
+                    onGroupBy={next => {
+                      setGroupBy(next);
+                      clearTransient();
+                    }}
+                    collapsed={collapsed}
+                    onToggleGroup={key => setCollapsed(open => {
+                      const next = new Set(open);
+                      if (!next.delete(key)) next.add(key);
+                      return next;
+                    })}
+                    onChange={changeCopies}
+                    actionsFor={(card, key) => actionsFor(card, key)}
+                    pager={deckPager}
+                    {...listProps('deck')}
+                  />
+                )}
+                {view === 'kit' && <KitList hero={hero} actionsFor={(card, key) => actionsFor(card, `${key}:${card.id}`)} pager={kitPager} {...listProps('kit')} />}
+                {view === 'analysis' && <Analysis deck={deck} />}
+                {view === 'hand' && <HandTester deck={deck} tags={draft.tags} />}
+                {view === 'export' && <ExportPanel deck={deck} heroLabel={hero?.label ?? null} />}
+              </section>
+            </div>
+          </>
+        )}
+
+        {!choosing && preview && <HoverCard target={preview} />}
       </div>
-
-      {preview && (
-        <aside className={styles.preview} aria-label={`${preview.name} preview`}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- already cached by the image route; next/image adds nothing here. */}
-          {image ? <img src={image} alt={preview.name} /> : <p>{preview.name}</p>}
-          <div className={styles.row}>
-            <a href={`/card/${preview.image}`} target="_blank" rel="noopener noreferrer">Details</a>
-            <button type="button" onClick={() => setPreview(null)}>Close preview</button>
-          </div>
-        </aside>
-      )}
-    </div>
+    </FitContext.Provider>
   );
 };
 

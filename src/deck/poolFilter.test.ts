@@ -59,11 +59,11 @@ describe('the deckbuilder card search', () => {
     expect(count([])).toBe(DECK_POOL.length);
   });
 
-  it('shows what the deck allows until an aspect is chosen, then exactly the chosen ones', () => {
-    const aspects = (chosen: string[]) =>
-      new Set(filterPool({ ...EMPTY_DECK, aspects: ['Justice'] }, { ...NO_FILTER, aspects: chosen }).map(card => card.aspect));
-    expect(aspects([])).toEqual(new Set(['Justice', 'Basic']));
-    expect(aspects(['Aggression', 'Protection'])).toEqual(new Set(['Aggression', 'Protection']));
+  it('shows every aspect whatever the deck holds, and only the chosen ones when filtered', () => {
+    const deck = { ...EMPTY_DECK, heroId: 'wolverine', aspects: ['Justice'], cards: { '01058': 1 } };
+    const aspects = (filter: Partial<PoolFilter>) => new Set(filterPool(deck, { ...NO_FILTER, ...filter }).map(card => card.aspect));
+    expect(aspects({})).toEqual(new Set(EVERY_ASPECT));
+    expect(aspects({ aspects: ['Aggression', 'Protection'] })).toEqual(new Set(['Aggression', 'Protection']));
   });
 
   it('accepts several costs and several resources', () => {
