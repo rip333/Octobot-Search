@@ -52,6 +52,8 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
   undo history), `library.ts` (versioned `octobot-deck-library`, mirrored as the plain active deck to
   `octobot-deck`, which Play reads; the page builds one deck and keeps any others stored), `analysis.ts`, `presets.ts`, `shortcuts.ts` and
   `draw.ts` (opening hands from Play's own pile placement). Tags never reach export or Play.
+- `src/components/deckbuilder/CardTile.tsx` — the pool's default Images view: click adds a copy, right-click removes one. It is the one
+  list that scrolls inside the fitted desktop page, 60 cards a page. The choice is kept in `octobot-deck-images`.
 - `src/play/table.ts` — the play area's state. Every change goes through `applyAction`; a randomized test
   proves no action loses or duplicates a card. `importCards.ts` turns a page, deck, or list into piles.
 - `src/play/encounterLink.ts`, `src/utils/encounter.ts` — the `/encounter` page's link and selection rules. The address

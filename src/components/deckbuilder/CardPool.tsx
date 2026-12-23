@@ -8,6 +8,7 @@ import { ASPECTS, BASIC, CatalogCard } from '@/utils/cardCatalog';
 import CardRulesText from '../card-rules-text/CardRulesText';
 import { aspectStyle } from './CardBits';
 import CardRow, { PreviewSource } from './CardRow';
+import CardTile from './CardTile';
 import Chips, { Chip } from './Chips';
 import { HoverTarget } from './HoverCard';
 import { FitContext, LINE, PagedList, PagerHandle, useRoomBelow } from './Paged';
@@ -86,12 +87,15 @@ const Presets: React.FC<PresetProps> = ({ presets, status, onSave, onApply, onDe
   );
 };
 
-const ShortcutLegend: React.FC = () => (
+const ShortcutLegend: React.FC<{ images: boolean }> = ({ images }) => (
   <details className={styles.legend}>
     <summary>Shortcuts</summary>
     <dl className={styles.popover} aria-label="Keyboard shortcuts">
       {SHORTCUT_LEGEND.map(([keys, action]) => (
-        <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{action}</dd></div>
+        <div key={keys}><dt><kbd>{keys}</kbd></dt>
+          {/* A card image is a button, so Space presses it; its picture already shows. */}
+          <dd>{images && keys === 'Space' ? 'Add one' : action}</dd>
+        </div>
       ))}
     </dl>
   </details>
@@ -112,11 +116,15 @@ interface CardPoolProps {
   pager: React.Ref<PagerHandle>;
   onPageChange: () => void;
   presets: PresetProps;
+  /** Full card faces instead of rows. */
+  images: boolean;
+  onImages: (images: boolean) => void;
 }
 
 const CardPool: React.FC<CardPoolProps> = ({
-  deck, tags, filter, onFilter, matches, selectedKey, searchRef, onPreview, onSelect, onChange, actionsFor, pager, onPageChange, presets,
+  deck, tags, filter, onFilter, matches, selectedKey, searchRef, onPreview, onSelect, onChange, actionsFor, pager, onPageChange, presets, images, onImages,
 }) => {
+  const fit = useContext(FitContext);
   const hints = parseQuery(filter.search).hints;
   const change = (next: Partial<PoolFilter>) => onFilter({ ...filter, ...next });
   const toggle = (key: 'aspects' | 'types' | 'costs' | 'resources' | 'membership') => (value: string) =>
@@ -128,6 +136,10 @@ const CardPool: React.FC<CardPoolProps> = ({
       <div className={styles.poolHead}>
         <div className={styles.row}>
           <h2 id="pool-heading">Cards</h2>
+          <span role="group" aria-label="Show cards as" className={styles.scope}>
+            <button type="button" aria-pressed={images} onClick={() => onImages(true)}>Images</button>
+            <button type="button" aria-pressed={!images} onClick={() => onImages(false)}>List</button>
+          </span>
           <label className={styles.inline}>
             Sort
             <select value={filter.sort} onChange={event => change({ sort: event.target.value as PoolSort })}>
@@ -136,7 +148,7 @@ const CardPool: React.FC<CardPoolProps> = ({
           </label>
           <button type="button" disabled={!canReset} onClick={() => onFilter(NO_FILTER)}>Reset filters</button>
           <Presets {...presets} />
-          <ShortcutLegend />
+          <ShortcutLegend images={images} />
         </div>
         <label className={styles.search}>
           <span className={styles.visuallyHidden}>Name, trait or card text</span>
@@ -160,37 +172,53 @@ const CardPool: React.FC<CardPoolProps> = ({
       </div>
       {matches.length === 0 && <p>No cards match. Change the search or turn a filter off.</p>}
 
-      <PagedList
-        items={matches}
-        keyOf={cardKey}
-        heightOf={rowHeight}
-        label="cards"
-        listLabel="Cards to add"
-        handle={pager}
-        selectedKey={selectedKey}
-        resetKey={JSON.stringify(filter)}
-        fallback={PAGE_SIZE * LINE.row}
-        onPageChange={onPageChange}
-        summary={(
-          <span role="status" className={styles.count}>
-            {matches.length} {matches.length === 1 ? 'card' : 'cards'}
-          </span>
-        )}
-        render={card => (
-          <CardRow
-            card={card}
-            list="pool"
-            copies={deck.cards[card.id] ?? 0}
-            limit={copyLimit(deck, card)}
-            selected={selectedKey === card.id}
-            tags={tags[card.id]}
-            onPreview={onPreview}
-            onSelect={() => onSelect(card.id)}
-            onChange={copies => onChange(card, copies)}
-            actions={actionsFor(card)}
-          />
-        )}
-      />
+      {/* Card faces are too tall to page by the window's height, so they scroll in pages of a fixed length. */}
+      <FitContext.Provider value={fit && !images}>
+        <PagedList
+          items={matches}
+          keyOf={cardKey}
+          heightOf={rowHeight}
+          label="cards"
+          listLabel="Cards to add"
+          className={images ? styles.tiles : undefined}
+          handle={pager}
+          selectedKey={selectedKey}
+          resetKey={JSON.stringify(filter)}
+          fallback={PAGE_SIZE * LINE.row + LINE.pager}
+          onPageChange={onPageChange}
+          summary={(
+            <>
+              <span role="status" className={styles.count}>
+                {matches.length} {matches.length === 1 ? 'card' : 'cards'}
+              </span>
+              {images && <span className={styles.count}> · Click to add, right-click to remove</span>}
+            </>
+          )}
+          render={card => (images ? (
+            <CardTile
+              card={card}
+              copies={deck.cards[card.id] ?? 0}
+              limit={copyLimit(deck, card)}
+              selected={selectedKey === card.id}
+              onSelect={() => onSelect(card.id)}
+              onChange={copies => onChange(card, copies)}
+            />
+          ) : (
+            <CardRow
+              card={card}
+              list="pool"
+              copies={deck.cards[card.id] ?? 0}
+              limit={copyLimit(deck, card)}
+              selected={selectedKey === card.id}
+              tags={tags[card.id]}
+              onPreview={onPreview}
+              onSelect={() => onSelect(card.id)}
+              onChange={copies => onChange(card, copies)}
+              actions={actionsFor(card)}
+            />
+          ))}
+        />
+      </FitContext.Provider>
     </section>
   );
 };

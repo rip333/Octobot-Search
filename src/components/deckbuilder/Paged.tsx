@@ -104,6 +104,12 @@ export const PagedList = <T,>({
   page = clampPage(pages, page);
   const [start, end] = pages[page];
 
+  // A list that scrolls starts each page, and each new search, at its top.
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [page, resetKey]);
+
   const go = (next: number) => {
     setPlace(current => ({ ...current, page: next }));
     onPageChange?.();
@@ -120,7 +126,7 @@ export const PagedList = <T,>({
 
   return (
     <div ref={box} className={`${styles.paged} ${className ?? ''}`}>
-      <ul className={styles.list} aria-label={listLabel}>
+      <ul ref={list} className={styles.list} aria-label={listLabel}>
         {items.slice(start, end).map(item => <React.Fragment key={keyOf(item)}>{render(item)}</React.Fragment>)}
       </ul>
       {(pages.length > 1 || summary) && (

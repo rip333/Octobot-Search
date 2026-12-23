@@ -10,6 +10,7 @@ import { LEGACY_DECK_KEY, LIBRARY_KEY, Library, activeDeck, libraryWith, loadLib
 import { NO_FILTER, PoolFilter, filterPool } from '@/deck/poolFilter';
 import { FilterPreset, MAX_PRESETS, cleanPresetName, deletePreset, loadPresets, savePreset, storePresets } from '@/deck/presets';
 import { moveSelection, shortcutFor } from '@/deck/shortcuts';
+import { readStored, writeStored } from '@/utils/browserStorage';
 import { CatalogCard, catalogCard, heroById } from '@/utils/cardCatalog';
 import Analysis from './Analysis';
 import { CardArt } from './CardBits';
@@ -30,6 +31,9 @@ const subscribe = (query: string) => (notify: () => void) => {
   media.addEventListener('change', notify);
   return () => media.removeEventListener('change', notify);
 };
+/** False once this browser chose the list; the pool shows card images otherwise. */
+const IMAGES_KEY = 'octobot-deck-images';
+
 const useMedia = (query: string): boolean =>
   useSyncExternalStore(useMemo(() => subscribe(query), [query]), () => window.matchMedia(query).matches, () => false);
 
@@ -106,6 +110,7 @@ const Deckbuilder: React.FC = () => {
   const [groupBy, setGroupBy] = useState<GroupBy>('type');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [presets, setPresets] = useState<FilterPreset[]>(loadPresets);
+  const [images, setImages] = useState(() => readStored(IMAGES_KEY) !== false);
   const [presetStatus, setPresetStatus] = useState('');
   const [showProblems, setShowProblems] = useState(false);
   /** Open for a change of hero; a deck with nothing in it asks for one on its own. */
@@ -225,8 +230,9 @@ const Deckbuilder: React.FC = () => {
   useEffect(() => {
     if (!current || focusRequest.current !== rowId(current.list, current.key)) return;
     focusRequest.current = null;
-    shownRow(current)?.querySelector('button')?.focus({ preventScroll: true });
-  }, [current]);
+    // Only the card images scroll, so only they may need to come into view.
+    shownRow(current)?.querySelector('button')?.focus({ preventScroll: !(images && current.list === 'pool') });
+  }, [current, images]);
 
   const latest = useRef({ current, keysOf, deck, preview, previews, openActions, choosing, changingHero, edit });
   useEffect(() => {
@@ -421,6 +427,12 @@ const Deckbuilder: React.FC = () => {
                 actionsFor={card => actionsFor(card, `pool:${card.id}`)}
                 presets={{ presets, status: presetStatus, onSave: savePresetNamed, onApply: applyPreset, onDelete: removePreset }}
                 pager={poolPager}
+                images={images}
+                onImages={next => {
+                  setImages(next);
+                  writeStored(IMAGES_KEY, next);
+                  clearTransient();
+                }}
                 {...listProps('pool')}
               />
 

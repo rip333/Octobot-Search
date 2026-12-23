@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { Card } from '../../models/Card';
 import styles from './CardImage.module.css';
-import { cardImageSource, isLandscapeType } from '@/utils/cardImage';
+import { ImageCard, cardImageSource, isLandscapeType } from '@/utils/cardImage';
 
 interface CardImageProps {
-  card: Card;
+  card: ImageCard;
   artificialId?: string;
   /** Renders the reverse face of a double-sided card when one exists. */
   showBack?: boolean;
