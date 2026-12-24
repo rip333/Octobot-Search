@@ -45,7 +45,7 @@ test('a deck is built, exported, kept through a refresh, and played', async ({ p
   await page.getByRole('button', { name: 'Spider-Man Peter Parker' }).click();
   await page.getByRole('searchbox', { name: 'Name, trait or card text' }).fill('nick fury');
   await page.locator('section', { has: page.getByRole('heading', { name: 'Cards', exact: true }) })
-    .getByRole('button', { name: 'Add Nick Fury', exact: true }).click();
+    .getByRole('button', { name: 'Add Nick Fury, 0 of 1 in deck', exact: true }).click();
   await expect(page.getByText('16 of 40-50 cards')).toBeVisible();
 
   await page.getByRole('button', { name: 'Export', exact: true }).click();

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 const pool = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Cards', exact: true }) });
@@ -30,6 +30,12 @@ const more = async (page: Page, name: string, list = 'pool') => {
 };
 const pressed = (page: Page, rowName: string, list: string) =>
   row(page, rowName, list).locator('[aria-pressed="true"]').last();
+
+/** Most tests here use the list's own controls, so they start from that choice, not from the images. */
+const startWithList = (target: BrowserContext) => target.addInitScript(() => {
+  if (localStorage.getItem('octobot-deck-images') === null) localStorage.setItem('octobot-deck-images', 'false');
+});
+test.beforeEach(({ context }) => startWithList(context));
 
 /** Under 1200 pixels the page scrolls instead of fitting the window. */
 const MIDDLE = { width: 1100, height: 800 };
@@ -141,6 +147,7 @@ test('the deck is copied for MarvelCDB with its hero and packs', async ({ page, 
 
 test('a tap never leaves a card image behind, and the filters fit a phone', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true });
+  await startWithList(context);
   const page = await context.newPage();
   await page.route('**/api/card-images/**', route => route.abort());
   await open(page);
@@ -606,4 +613,36 @@ test('the deckbuilder has no accessibility violations', async ({ page }) => {
   expect(await violations()).toEqual([]);
   await page.setViewportSize(MIDDLE);
   expect(await violations()).toEqual([]);
+});
+
+test('card images scroll in their own list, start each page at the top, and follow the arrow keys', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await pool(page).getByRole('button', { name: 'Images', exact: true }).click();
+  const list = page.getByRole('list', { name: 'Cards to add' });
+  const top = () => list.evaluate(element => element.scrollTop);
+  await expect(list.locator('[data-row]')).toHaveCount(60);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+
+  await list.evaluate(element => { element.scrollTop = 2000; });
+  await page.getByRole('button', { name: 'Next page of cards' }).click();
+  await expect.poll(top).toBe(0);
+
+  for (let press = 0; press < 10; press += 1) await page.keyboard.press('ArrowDown');
+  await expect(list.locator('[data-selected] button')).toBeFocused();
+  await expect(list.locator('[data-selected]')).toBeInViewport({ ratio: 0.9 });
+});
+
+test('a click adds the card image to the deck and a right-click takes it out', async ({ page }) => {
+  await open(page);
+  await pool(page).getByRole('button', { name: 'Images', exact: true }).click();
+  await search(page).fill('nick fury');
+  const nick = page.locator('[data-row="pool:01084"] button');
+  await nick.click();
+  await expect(deckSize(page)).toHaveText(/^1 of/);
+  await nick.click({ button: 'right' });
+  await expect(deckSize(page)).toHaveText(/^0 of/);
+  // The shortcut list says Space adds one here.
+  await page.keyboard.press('Space');
+  await expect(deckSize(page)).toHaveText(/^1 of/);
 });

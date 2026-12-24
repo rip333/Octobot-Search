@@ -22,7 +22,9 @@ const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id
 // Below the wide layout the pool shows 60 rows a page. The wide one pages by height, which jsdom cannot measure.
 vi.setConfig({ testTimeout: 30_000 });
 
+// Most tests here use the list's own controls, so they start from that choice.
 beforeEach(() => {
+  localStorage.setItem('octobot-deck-images', 'false');
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
 });
 afterEach(() => {
@@ -99,6 +101,65 @@ describe('the wide layout', () => {
     const rows = document.querySelectorAll('[data-row^="pool:"]').length;
     expect(rows).toBeGreaterThan(0);
     expect(rows).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('the pool as card images', () => {
+  const images = () => fireEvent.click(screen.getByRole('button', { name: 'Images' }));
+  const tile = () => row('pool:01084').querySelector('button')!;
+  const nickFury = () => {
+    choose('Logan');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nick fury' } });
+  };
+
+  it('adds on click up to the limit, removes on right-click, and keeps the browser menu away', () => {
+    render(<Deckbuilder />);
+    nickFury();
+    images();
+    expect(tile().querySelector('img')).toBeTruthy();
+    expect(tile().textContent).toBe('');
+    // At zero there is nothing to remove, but the menu still must not open.
+    expect(fireEvent.contextMenu(tile())).toBe(false);
+    expect(stored().cards).toEqual({});
+    fireEvent.click(tile());
+    expect(stored().cards).toEqual({ '01084': 1 });
+    expect(tile().textContent).toBe('1/1');
+    fireEvent.click(tile());
+    expect(stored().cards).toEqual({ '01084': 1 });
+    fireEvent.contextMenu(tile());
+    expect(stored().cards).toEqual({});
+  });
+
+  it('says what Space does in each view', () => {
+    render(<Deckbuilder />);
+    choose('Logan');
+    const space = () => screen.getByText('Space').closest('div')!.textContent;
+    expect(space()).toBe('SpaceShow or hide the picture');
+    images();
+    expect(space()).toBe('SpaceAdd one');
+  });
+
+  it('never lowers a count over the limit on a click', () => {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(libraryWith(
+      { ...EMPTY_DRAFT, deck: { ...chooseHero(EMPTY_DECK, 'wolverine'), cards: { '01084': 3 } } }, 1, 'a')));
+    render(<Deckbuilder />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nick fury' } });
+    images();
+    fireEvent.click(tile());
+    expect(stored().cards).toEqual({ '01084': 3 });
+  });
+
+  it('is the first view, and a choice of the list is kept after a reload', () => {
+    localStorage.removeItem('octobot-deck-images');
+    render(<Deckbuilder />);
+    nickFury();
+    expect(screen.getByRole('button', { name: 'Images' }).getAttribute('aria-pressed')).toBe('true');
+    expect(tile().querySelector('img')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    cleanup();
+    render(<Deckbuilder />);
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('[data-row^="pool:"] [aria-label^="More for"]')).toBeTruthy();
   });
 });
 
