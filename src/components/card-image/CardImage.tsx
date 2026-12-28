@@ -19,6 +19,8 @@ const CardImage: React.FC<CardImageProps> = ({ card, artificialId, showBack = fa
   // Remembering *which* URL failed rather than a bare flag means switching
   // printings retries the new image instead of inheriting the old failure.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  // Which picture has arrived, so it is uncovered then and not before.
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const source = cardImageSource(card, artificialId, showBack);
   const failed = failedUrl === source;
   // A card that opens like a book can be wide whatever its type, and only its
@@ -41,22 +43,25 @@ const CardImage: React.FC<CardImageProps> = ({ card, artificialId, showBack = fa
   }
 
   return (
-    <div className={styles.frame} data-orientation={orientation}>
-      <Image
-        unoptimized
-        className={styles.image}
-        src={source}
-        alt={card.Name}
-        width={width}
-        height={height}
-        sizes={landscape ? '(max-width: 768px) 92vw, 515px' : '(max-width: 768px) 45vw, 365px'}
-        priority={priority}
-        onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
-          const isWide = naturalWidth > naturalHeight;
-          if (naturalWidth > 0 && naturalHeight > 0 && isWide !== landscape) setMeasured({ source, landscape: isWide });
-        }}
-        onError={() => setFailedUrl(source)}
-      />
+    <div className={styles.frame} data-orientation={orientation} data-loaded={loadedUrl === source || undefined}>
+      <div className={styles.face}>
+        <Image
+          unoptimized
+          className={styles.image}
+          src={source}
+          alt={card.Name}
+          width={width}
+          height={height}
+          sizes={landscape ? '(max-width: 768px) 92vw, 515px' : '(max-width: 768px) 45vw, 365px'}
+          priority={priority}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+            setLoadedUrl(source);
+            const isWide = naturalWidth > naturalHeight;
+            if (naturalWidth > 0 && naturalHeight > 0 && isWide !== landscape) setMeasured({ source, landscape: isWide });
+          }}
+          onError={() => setFailedUrl(source)}
+        />
+      </div>
     </div>
   );
 };

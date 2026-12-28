@@ -61,15 +61,71 @@
     }
 }
 
-/* The Villain style's own logos, in the same boxes. `content` keeps the image's alternative text. */
-:root[data-style='marathon'] .OctobotLogo { content: url('/villain-logo.webp'); }
-/* The same picture, glitching. */
-@media (prefers-reduced-motion: no-preference) {
-    :root[data-style='marathon'] .OctobotLogo { content: url('/villain-logo-animated.webp'); }
-}
+/* The Villain style's own logos, as wide as the Hero ones. `content` keeps the image's alternative text. */
+:root[data-style='marathon'] .OctobotLogo { content: url('/villain-logo.webp'); aspect-ratio: 1; }
 :root[data-style='marathon'] :is(.OctobotMiniLogo img, .OctobotMobileLogo) {
     content: url('/villain-wordmark.webp');
     width: 100%;
     margin-left: 0;
     object-fit: contain;
+    object-position: left;
+}
+
+/*
+ * Under the mouse or the keyboard they move. The file is a column of frames with the resting one last,
+ * drawn over the still picture, so nothing blinks while it loads and it always starts from the beginning.
+ */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    :root[data-style='marathon'] .OctobotHeader a {
+        /* How often they play: 1 is once per hover, infinite is for as long as the mouse stays. */
+        --logo-plays: 1;
+        position: relative;
+    }
+
+    :root[data-style='marathon'] .OctobotHeader a:is(:hover, :focus-visible)::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 100%;
+        aspect-ratio: 520 / 168;
+        background: url('/villain-wordmark-animated.webp') 0 100% / 100% auto no-repeat;
+        animation: wordmark-write 2880ms step-end var(--logo-plays);
+        pointer-events: none;
+    }
+
+    :root[data-style='marathon'] .OctobotHeader a:has(.OctobotLogo):is(:hover, :focus-visible)::after {
+        width: 168px;
+        height: auto;
+        aspect-ratio: 1;
+        background-image: url('/villain-logo-animated.webp');
+        animation: logo-flex 1330ms step-end var(--logo-plays);
+    }
+}
+
+@keyframes logo-flex {
+    0% { background-position-y: 0; }
+    21.05% { background-position-y: 33.333%; }
+    45.11% { background-position-y: 66.667%; }
+    58.65%, 100% { background-position-y: 100%; }
+}
+
+@keyframes wordmark-write {
+    0% { background-position-y: 0; }
+    4.86% { background-position-y: 6.25%; }
+    7.99% { background-position-y: 12.5%; }
+    11.11% { background-position-y: 18.75%; }
+    14.24% { background-position-y: 25%; }
+    17.36% { background-position-y: 31.25%; }
+    20.49% { background-position-y: 37.5%; }
+    23.61% { background-position-y: 43.75%; }
+    26.74% { background-position-y: 50%; }
+    29.86% { background-position-y: 56.25%; }
+    32.99% { background-position-y: 62.5%; }
+    36.11% { background-position-y: 68.75%; }
+    39.24% { background-position-y: 75%; }
+    48.26% { background-position-y: 81.25%; }
+    51.74% { background-position-y: 87.5%; }
+    55.9% { background-position-y: 93.75%; }
+    60.07%, 100% { background-position-y: 100%; }
 }

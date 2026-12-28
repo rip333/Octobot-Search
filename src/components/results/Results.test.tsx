@@ -64,7 +64,7 @@ describe('search-only behavior', () => {
 
     expect(linkNames()).toEqual(['Web', 'Alpha']);
     expect(screen.getByLabelText<HTMLSelectElement>(/sort/i).value).toBe('relevance');
-    expect(screen.getByText('Exact name')).toBeDefined();
+    expect(screen.getByText('Exact name').className).toContain('visuallyHidden');
     expect(screen.getAllByRole('listitem')[1].textContent).toContain('Rules: Gain a web p.');
   });
 

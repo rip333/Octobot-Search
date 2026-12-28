@@ -427,8 +427,10 @@ p.warning { flex: initial; padding: 6px 8px; }
 .list .tile { --card-width: 100%; --scheme-width: 100%; display: block; flex: none; width: var(--column); border: 0; }
 .list .tile:has([data-orientation='landscape']) { width: calc(var(--column) * 515 / 365); }
 .builder .tile button { position: relative; display: block; width: 100%; height: auto; padding: 0; border: 0; border-radius: 5%; background: none; }
-.builder .tile button:hover:not(:disabled) { background: none; outline: 3px solid var(--color-pill-border); }
+.builder .tile button:hover:not(:disabled) { background: none; }
 .builder .tile[data-selected] button { outline: 3px solid var(--color-accent); }
+/* The corners CardImage draws under the mouse take the outline's place. */
+@media (hover: hover) { .builder .tile[data-selected] button:hover:not(:focus-visible) { outline: none; } }
 .tileCount {
   position: absolute;
   right: 4%;
@@ -453,10 +455,13 @@ p.warning { flex: initial; padding: 6px 8px; }
 .builder[data-fit] .board > * { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-pill-border) transparent; }
 .builder[data-fit] .board > :last-child { padding-left: 8px; border-left: 1px solid var(--color-rule); }
 
-/* Room above and to the right of every card for the edges of the copies under it. */
-.stacks { --step: 4px; --room: calc(3 * var(--step)); display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--stack, 84px), 1fr)); align-items: start; gap: 4px; margin: 0 0 6px; padding: 0 3px 3px; list-style: none; }
-.stack { --card-width: 100%; --scheme-width: 100%; position: relative; }
-.stack:has([data-orientation='landscape']) { grid-column: span 2; width: calc(((100% - 4px) / 2 - var(--room)) * 515 / 365 + var(--room)); }
+/*
+ * Room above and to the right of every card for the edges of the copies under it. Columns are a third of a card:
+ * an upright card takes three, and one turned sideways, with its room, is as wide as four.
+ */
+.stacks { --step: 4px; --room: calc(3 * var(--step)); display: grid; grid-template-columns: repeat(auto-fill, minmax(calc((var(--stack, 84px) - 8px) / 3), 1fr)); align-items: start; gap: 4px; margin: 0 0 6px; padding: 0 3px 3px; list-style: none; }
+.stack { --card-width: 100%; --scheme-width: 100%; --lock-size: 9px; --lock-gap: 3px; position: relative; grid-column: span 3; }
+.stack:has([data-orientation='landscape']) { grid-column: span 4; width: calc((75% - 1px - var(--room)) * 515 / 365 + var(--room)); }
 .builder .stackCard { position: relative; display: block; width: 100%; height: auto; min-height: 0; padding: var(--room) var(--room) 0 0; border: 0; background: none; }
 .builder .stackCard:hover:not(:disabled) { background: none; }
 .top { position: relative; display: block; border-radius: 5%; }
@@ -468,8 +473,10 @@ p.warning { flex: initial; padding: 6px 8px; }
 }
 /* A dark edge keeps each copy apart from the one under it. */
 .stackCard img { box-shadow: 0 0 0 1px #000000; }
-.stackCard:hover .top { outline: 2px solid var(--color-pill-border); }
 .stack[data-selected] .top { outline: 2px solid var(--color-accent); }
+@media (hover: hover) { .stack[data-selected] .stackCard:hover:not(:focus-visible) .top { outline: none; } }
+/* Copies underneath show only an edge: no corners and no scan of their own. */
+.stackCard .under *::after { display: none; }
 .stackCount {
   position: absolute;
   right: 4%;
@@ -500,12 +507,12 @@ p.warning { flex: initial; padding: 6px 8px; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* On the image, so the picture grows again for every card and its box can still be measured. */
-  .hoverCard img { animation: picture-in var(--move) var(--ease); }
-  .tile img { transition: scale var(--move) var(--ease); }
+  .hoverCard img { animation: picture-in var(--move) var(--card-ease); }
+  .tile img { transition: scale var(--move) var(--card-ease); }
   .tile button:active img, .stackCard:active .top { scale: 0.97; }
-  .top, .under { transition: scale var(--move) var(--ease), translate var(--move) var(--ease); }
+  .top, .under { transition: scale var(--move) var(--card-ease), translate var(--move) var(--card-ease); }
   /* A new copy slides out from under the stack, and the stack fans a little under the mouse. */
-  .under { animation: copy-in var(--enter) var(--ease); }
+  .under { animation: copy-in var(--enter) var(--card-ease); }
   .stackCard:hover .under { translate: calc(var(--depth) * 1px) calc(var(--depth) * -1px); }
   .tileCount, .stackCount { animation: count-in var(--enter) var(--ease); }
   .stackRemove { transition: opacity var(--move) var(--ease); }

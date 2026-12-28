@@ -57,6 +57,8 @@
     --move: 160ms;
     --enter: 280ms;
     --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* Card images glide in every style, even one whose controls move in steps. */
+    --card-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
     /* Text and card columns share both edges: four cards of 267px, or three at full size. */
     --page-width: 1143px;

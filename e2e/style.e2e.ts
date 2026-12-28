@@ -97,7 +97,8 @@ test('the Villain homepage has its own logo, which still leads home and Hero nev
 
   await choice(page, 'Villain').click();
   await expect.poll(() => fetched).toEqual(['200']);
-  expect(await size()).toEqual(before);
+  // As wide as the Hero logo, and square like its art.
+  expect(await size()).toEqual([before[0], before[0]]);
   // Its art has no name in it, unlike every other logo.
   await expect(name).toBeVisible();
   await expect(home).toHaveAttribute('href', '/');
@@ -117,6 +118,15 @@ test('phones and the other pages have the Villain wordmark, in the same box as t
     await choice(page, 'Villain').click();
     expect(await image(), at).toContain('villain-wordmark');
     expect(await size(), at).toEqual(before);
+    // All of its frame shows: the picture keeps its shape, and neither its box nor the lime line cuts it.
+    const drawn = await logo.locator('img').evaluate(element => {
+      const { width, top } = element.getBoundingClientRect();
+      const { objectFit } = getComputedStyle(element);
+      return { width, top: top + window.scrollY, objectFit, room: element.parentElement!.clientWidth };
+    });
+    expect(drawn.objectFit, at).toBe('contain');
+    expect(drawn.width, at).toBeLessThanOrEqual(drawn.room);
+    expect(drawn.top, at).toBeGreaterThanOrEqual(3);
   }
 });
 
