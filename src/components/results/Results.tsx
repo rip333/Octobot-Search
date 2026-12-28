@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useRouter } from 'next/router';
 import styles from './Results.module.css';
+import sharedStyles from '@/styles/Shared.module.css';
 import { Card } from "../../models/Card";
 import CardImage from "../card-image/CardImage";
 import Link from 'next/link';
@@ -93,9 +94,10 @@ const Results: React.FC<ResultsProps> = ({ results, cerebroQuery, detailsEnabled
                         ) : (
                             <CardImage card={card} />
                         )}
+                        {/* Why this card matched, for screen readers only. */}
                         {match && (
-                            <p className={styles.match}>
-                                <span className={styles.matchLabel}>{match.label}</span>
+                            <p className={sharedStyles.visuallyHidden}>
+                                {match.label}
                                 {match.excerpt && <>{': '}<CardRulesText text={match.excerpt} /></>}
                             </p>
                         )}

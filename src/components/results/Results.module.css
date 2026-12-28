@@ -64,22 +64,6 @@
     border-radius: 18px;
 }
 
-/* Why a search result matched. `contain` keeps long text from widening the card. */
-.match {
-    contain: inline-size;
-    margin: var(--space-2) var(--space-1) 0;
-    color: var(--color-text);
-    font-size: var(--text-md);
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-}
-
-.matchLabel {
-    font-family: var(--font-label, inherit);
-    color: var(--color-text-muted);
-    font-weight: 700;
-}
-
 /* Data tools sit after the cards and stay quiet. */
 .utilityButtons {
     display: flex;
@@ -112,19 +96,7 @@
     border-color: var(--color-accent);
 }
 
-/* Cards rise into place, the first few one after another, and lift under the mouse. */
-@media (prefers-reduced-motion: no-preference) {
-    .resultItem { animation: card-in var(--enter) var(--ease) backwards; }
-    .resultItem:nth-child(2) { animation-delay: 40ms; }
-    .resultItem:nth-child(3) { animation-delay: 80ms; }
-    .resultItem:nth-child(4) { animation-delay: 120ms; }
-    .resultItem:nth-child(5) { animation-delay: 160ms; }
-    .resultItem:nth-child(n + 6) { animation-delay: 200ms; }
-
-    .resultItem a { transition: translate var(--move) var(--ease); }
-    @media (hover: hover) { .resultItem a:hover { translate: 0 -6px; } }
-}
-
-@keyframes card-in {
-    from { opacity: 0; translate: 0 16px; }
-}
+/* Pictures arrive one after another across a row (CardImage.module.css). */
+.resultItem:nth-child(4n + 2) { --arrive-delay: 40ms; }
+.resultItem:nth-child(4n + 3) { --arrive-delay: 80ms; }
+.resultItem:nth-child(4n) { --arrive-delay: 120ms; }

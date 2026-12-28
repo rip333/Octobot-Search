@@ -35,7 +35,7 @@
     --round: 0;
     --heading-case: uppercase;
     --label-tracking: -0.02em;
-    /* Moves in a few hard steps, like an old display. */
+    /* Controls move in a few hard steps, like an old display. Card images keep --card-ease. */
     --ease: steps(4, end);
 }
 
