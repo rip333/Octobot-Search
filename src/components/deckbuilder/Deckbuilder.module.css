@@ -455,10 +455,13 @@ p.warning { flex: initial; padding: 6px 8px; }
 .builder[data-fit] .board > * { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-pill-border) transparent; }
 .builder[data-fit] .board > :last-child { padding-left: 8px; border-left: 1px solid var(--color-rule); }
 
-/* Room above and to the right of every card for the edges of the copies under it. */
-.stacks { --step: 4px; --room: calc(3 * var(--step)); display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--stack, 84px), 1fr)); align-items: start; gap: 4px; margin: 0 0 6px; padding: 0 3px 3px; list-style: none; }
-.stack { --card-width: 100%; --scheme-width: 100%; --lock-size: 9px; --lock-gap: 3px; position: relative; }
-.stack:has([data-orientation='landscape']) { grid-column: span 2; width: calc(((100% - 4px) / 2 - var(--room)) * 515 / 365 + var(--room)); }
+/*
+ * Room above and to the right of every card for the edges of the copies under it. Columns are a third of a card:
+ * an upright card takes three, and one turned sideways, with its room, is as wide as four.
+ */
+.stacks { --step: 4px; --room: calc(3 * var(--step)); display: grid; grid-template-columns: repeat(auto-fill, minmax(calc((var(--stack, 84px) - 8px) / 3), 1fr)); align-items: start; gap: 4px; margin: 0 0 6px; padding: 0 3px 3px; list-style: none; }
+.stack { --card-width: 100%; --scheme-width: 100%; --lock-size: 9px; --lock-gap: 3px; position: relative; grid-column: span 3; }
+.stack:has([data-orientation='landscape']) { grid-column: span 4; width: calc((75% - 1px - var(--room)) * 515 / 365 + var(--room)); }
 .builder .stackCard { position: relative; display: block; width: 100%; height: auto; min-height: 0; padding: var(--room) var(--room) 0 0; border: 0; background: none; }
 .builder .stackCard:hover:not(:disabled) { background: none; }
 .top { position: relative; display: block; border-radius: 5%; }

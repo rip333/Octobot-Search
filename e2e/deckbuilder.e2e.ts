@@ -677,12 +677,19 @@ test('a player side scheme is the size of the other cards, turned sideways', asy
   await chip(page, 'Player Side Scheme').click();
   const schemes = pool(page).locator('[data-row]:has([data-orientation="landscape"])');
   await schemes.first().getByRole('button').click();
+  await schemes.nth(1).getByRole('button').click();
   // Two fit side by side.
   expect((await schemes.nth(1).boundingBox())!.y).toBe((await schemes.first().boundingBox())!.y);
   await chip(page, 'Player Side Scheme').click();
   await search(page).fill('nick fury');
   await page.locator('[data-row="pool:01084"] button').click();
   await expectTurned('deck');
+  // The next one follows as closely as any other card.
+  const chosen = page.locator('[data-row^="deck:"]:has([data-orientation="landscape"])');
+  const [first, second] = [(await chosen.nth(0).boundingBox())!, (await chosen.nth(1).boundingBox())!];
+  expect(second.y).toBe(first.y);
+  expect(second.x - first.x - first.width).toBeGreaterThanOrEqual(0);
+  expect(second.x - first.x - first.width).toBeLessThan(9);
   await search(page).fill('');
   await pool(page).getByRole('combobox', { name: 'Sort' }).selectOption('type');
   await chip(page, 'Resource').click();
