@@ -7,7 +7,6 @@ import { EMPTY_DRAFT, addTag, setDeckCopies } from './draft';
 import {
   LEGACY_DECK_KEY, LIBRARY_KEY, PARTLY_READ, activeDeck, libraryWith, loadActiveDeck, loadLibrary, saveLibrary, updateActiveDraft,
 } from './library';
-import { loadDeck } from './storage';
 
 const card = (id: string) => catalogCard(id) as CatalogCard;
 const haymaker = card('01087');
@@ -109,10 +108,9 @@ describe('loading the deck library', () => {
     const [first] = libraryWith({ ...EMPTY_DRAFT, deck: v1 }, 1, 'a').decks;
     const library = libraryWith(setDeckCopies(EMPTY_DRAFT, haymaker, 1), 2, 'b');
     saveLibrary({ ...library, decks: [first, ...library.decks] });
-    expect(loadDeck()).toEqual(setCopies(EMPTY_DECK, haymaker, 1));
+    expect(loadActiveDeck()).toEqual(setCopies(EMPTY_DECK, haymaker, 1));
     saveLibrary({ ...library, activeId: 'a', decks: [first, ...library.decks] });
     expect(loadActiveDeck()).toEqual(v1);
-    expect(loadDeck()).toEqual(v1);
   });
 
   it('round-trips a draft with tags and copies set aside earlier', () => {
@@ -137,6 +135,6 @@ describe('a library with more than one deck', () => {
     expect(JSON.parse(window.localStorage.getItem(LIBRARY_KEY)!)).toEqual({
       version: 1, activeId: 'a', decks: [{ ...open, updatedAt: 9, draft: { ...open.draft, deck: setCopies(v1, haymaker, 3) } }, other],
     });
-    expect(loadDeck()).toEqual(setCopies(v1, haymaker, 3));
+    expect(loadActiveDeck()).toEqual(setCopies(v1, haymaker, 3));
   });
 });

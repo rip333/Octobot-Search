@@ -19,9 +19,11 @@ export interface HoverTarget {
   middle: number;
 }
 
-/** Where a row is on screen now, for the picture beside it. */
+/** Where a row is on screen now, for the picture beside it. Card images crowd together, so theirs goes beside the whole panel if there is room. */
 export const targetFor = (card: CatalogCard, row: Element): HoverTarget => {
   const { left, right, top, height } = row.getBoundingClientRect();
+  const panel = row.closest('[data-preview-edge]')?.getBoundingClientRect();
+  if (panel && panel.left >= LONG + GAP + EDGE) return { card, left: panel.left, right: panel.right, buttons: left, middle: top + height / 2 };
   const buttons = row.querySelector('[data-controls]')?.getBoundingClientRect().left ?? right;
   return { card, left, right, buttons, middle: top + height / 2 };
 };

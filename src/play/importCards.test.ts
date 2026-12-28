@@ -16,9 +16,10 @@ describe('parseImportLink', () => {
     ['/cards/type/main%20scheme', { kind: 'collection', filter: 'type', type: 'main scheme', query: {} }],
     ['/search?query=web%20swing&sort=cost', { kind: 'search', text: 'web swing', query: { query: 'web swing', sort: 'cost' } }],
     ['/deckbuilder', { kind: 'deck' }],
+    ['/deckbuilder?hero=jubilee&cards=01088x2', { kind: 'deck', deck: { ...EMPTY_DECK, heroId: 'jubilee', cards: { '01088': 2 } } }],
   ])('reads %s', (text, expected) => expect(parseImportLink(text)).toEqual(expected));
 
-  it.each(['/cards/si/not-a-uuid', '/cards/zz/Justice', '/card/..%2Fx', '/', 'https://example.com/anything', '/card/%E0%A4%A'])(
+  it.each(['/cards/si/not-a-uuid', '/cards/zz/Justice', '/card/..%2Fx', '/', 'https://example.com/anything', '/card/%E0%A4%A', '/deckbuilder?hero=nobody'])(
     'does not recognize %s', text => expect(parseImportLink(text)).toBe('unknown'));
 
   it.each(['3x Drop Kick', 'Nick Fury', '3x Drop Kick\n1x Nick Fury', ''])('leaves the decklist %j alone', text =>

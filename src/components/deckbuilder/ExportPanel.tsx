@@ -1,22 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import { Deck } from '@/deck/deck';
+import { deckLink } from '@/deck/deckLink';
 import { formatDeckText } from '@/deck/deckText';
 import { formatMarvelCdbText } from '@/deck/marvelCdbText';
+import sharedStyles from '@/styles/Shared.module.css';
 import styles from './Deckbuilder.module.css';
 
 const SIMULATOR_URL = 'https://play.marvelsimulator.com/decks';
 const MARVELCDB_URL = 'https://marvelcdb.com/deck/import';
 
 interface CopyTargetProps {
-  /** Finishes "Copy for" and "Text for". */
-  name: string;
+  /** The copy button, and the heading over the text it copies. */
+  button: string;
+  heading: string;
   text: string;
-  link: { href: string; label: string };
+  link?: { href: string; label: string };
   next: string;
   children?: React.ReactNode;
 }
 
-const CopyTarget: React.FC<CopyTargetProps> = ({ name, text, link, next, children }) => {
+const CopyTarget: React.FC<CopyTargetProps> = ({ button, heading, text, link, next, children }) => {
   const [copied, setCopied] = useState<{ text: string; worked: boolean } | null>(null);
   const status = copied?.text === text ? copied : null;
 
@@ -32,8 +35,8 @@ const CopyTarget: React.FC<CopyTargetProps> = ({ name, text, link, next, childre
   return (
     <div className={styles.target}>
       <div className={styles.row}>
-        <button type="button" className={styles.primary} onClick={copy} disabled={!text}>Copy for {name}</button>
-        <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
+        <button type="button" className={styles.primary} onClick={copy} disabled={!text}>{button}</button>
+        {link && <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>}
       </div>
       <p role="status">
         {status?.worked && `Copied. ${next}`}
@@ -42,8 +45,8 @@ const CopyTarget: React.FC<CopyTargetProps> = ({ name, text, link, next, childre
       {children}
       {text && (
         <details>
-          <summary>Text for {name}</summary>
-          <textarea readOnly value={text} rows={8} aria-label={`Text for ${name}`} onFocus={event => event.target.select()} />
+          <summary>{heading}</summary>
+          <textarea readOnly value={text} rows={8} aria-label={heading} onFocus={event => event.target.select()} />
         </details>
       )}
     </div>
@@ -53,12 +56,20 @@ const CopyTarget: React.FC<CopyTargetProps> = ({ name, text, link, next, childre
 const ExportPanel: React.FC<{ deck: Deck; heroLabel: string | null }> = ({ deck, heroLabel }) => {
   const simulator = useMemo(() => formatDeckText(deck), [deck]);
   const marvelCdb = useMemo(() => formatMarvelCdbText(deck), [deck]);
+  const path = deckLink(deck);
 
   return (
     <section className={styles.export} aria-labelledby="export-heading">
-      <h2 id="export-heading" className={styles.visuallyHidden}>Export</h2>
+      <h2 id="export-heading" className={sharedStyles.visuallyHidden}>Export</h2>
       <CopyTarget
-        name="MarvelCDB"
+        button="Copy deck link"
+        heading="Deck link"
+        text={path.includes('?') ? `${window.location.origin}${path}` : ''}
+        next="Anyone with the link can open this deck. It also works in Play and in the Tabletop Simulator importer."
+      />
+      <CopyTarget
+        button="Copy for MarvelCDB"
+        heading="Text for MarvelCDB"
         text={marvelCdb.text}
         link={{ href: MARVELCDB_URL, label: 'Open MarvelCDB import' }}
         next="Sign in to MarvelCDB, paste it on the import page, press Parse, then save the deck."
@@ -76,7 +87,8 @@ const ExportPanel: React.FC<{ deck: Deck; heroLabel: string | null }> = ({ deck,
         )}
       </CopyTarget>
       <CopyTarget
-        name="the simulator"
+        button="Copy for the simulator"
+        heading="Text for the simulator"
         text={simulator.text}
         link={{ href: SIMULATOR_URL, label: 'Open the simulator' }}
         next={`Paste it into the simulator's import box${heroLabel ? `, then choose ${heroLabel}` : ''}.`}

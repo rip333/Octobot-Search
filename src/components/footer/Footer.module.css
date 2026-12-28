@@ -32,3 +32,41 @@
 .link:hover {
     text-decoration-color: currentColor;
 }
+
+.switchRow {
+    box-sizing: border-box;
+    max-width: var(--page-width);
+    margin: var(--space-3) auto 0;
+}
+
+/*
+ * The racing livery (OCT-ART-01), at the end of the switch's row in Villain style
+ * only. Hero never fetches it. A page whose footer has no room for it sets
+ * `--footer-art: none`. The image is 1536 by 408.
+ */
+:root[data-style='marathon'] .switchRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+:root[data-style='marathon'] .switchRow::after {
+    content: var(--footer-art, '');
+    flex: 0 1 332px;
+    aspect-ratio: 1536 / 408;
+    background: url('/livery-detail.webp') center / contain no-repeat;
+}
+
+.switch {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-rule);
+    border-radius: calc(999px * var(--round));
+}
+
+.switch button { border-color: transparent; background-color: transparent; color: var(--color-text-muted); }
+.switch button:hover { color: var(--color-text); }
+.switch button[aria-pressed='true'] { background-color: var(--color-accent); color: var(--color-on-accent); }

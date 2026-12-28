@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from './support/test';
@@ -172,9 +173,6 @@ test('rows show printed cost and resources, and fall back to text when art fails
   await expect(haymaker.getByText('Event', { exact: true })).toBeVisible();
   await search(page).fill('energy');
   await expect(row(page, 'Energy').getByRole('img', { name: 'Resources: Energy, Energy' })).toBeVisible();
-  await pick(page, 'Domino');
-  await tool(page, /^Hero kit/).click();
-  await expect(page.locator('[data-row="kit:40043"]').getByRole('img', { name: 'Resources: Physical, Mental, Energy' })).toBeVisible();
   await search(page).fill('c:x');
   await expect(pool(page).locator('[data-row]').first().getByRole('img', { name: 'Cost X' })).toBeVisible();
   await search(page).fill('t:resource');
@@ -208,23 +206,29 @@ test('card art loads lazily, and only for rows that come into view', async ({ pa
   expect(other).toEqual([]);
 });
 
-/** Everything the page asks for lies inside the window, and no list needs a scrollbar. */
+/** Everything the page asks for lies inside the window. Only the deck's card images may scroll, in their own two lists. */
 const expectFit = async (page: Page, where: string) => {
   const problems = await page.evaluate(() => {
+    const scrolls = (element: Element) => {
+      const list = element.closest('[data-preview-edge] > *');
+      return list !== null && list !== element;
+    };
     const found: string[] = [];
     const { scrollHeight, scrollWidth } = document.documentElement;
     if (scrollHeight > window.innerHeight || scrollWidth > window.innerWidth) found.push(`page ${scrollWidth}x${scrollHeight}`);
     document.querySelectorAll('main button, main a, main input, main select, main textarea, main [data-row]').forEach(element => {
       const box = element.getBoundingClientRect();
-      if (box.width > 2 && (box.bottom > window.innerHeight + 1 || box.right > window.innerWidth + 1 || box.top < 0)) {
+      if (!scrolls(element) && box.width > 2 && (box.bottom > window.innerHeight + 1 || box.right > window.innerWidth + 1 || box.top < 0)) {
         found.push(`outside: ${element.getAttribute('aria-label') ?? element.textContent}`);
       }
     });
     document.querySelectorAll('section[aria-labelledby="pool-heading"], section[aria-labelledby="deck-heading"]').forEach(section => {
       const { bottom } = section.getBoundingClientRect();
       section.querySelectorAll('*').forEach(element => {
+        // A row's open actions float over the page, held to the window and not to the column.
+        if (element.closest('[role="group"][aria-label$=": more"]')) return;
         const box = element.getBoundingClientRect();
-        if (box.width > 2 && box.height > 2 && box.bottom > bottom + 1) found.push(`below its column: ${element.tagName} ${element.textContent?.slice(0, 40)}`);
+        if (!scrolls(element) && box.width > 2 && box.height > 2 && box.bottom > bottom + 1) found.push(`below its column: ${element.tagName} ${element.textContent?.slice(0, 40)}`);
       });
     });
     return found;
@@ -266,8 +270,13 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900
     const total = parseInt((await pool(page).getByRole('status').textContent())!, 10);
     await expect(page.getByRole('navigation', { name: 'Pages of cards' })).toContainText(`${total} of ${total}`);
     await expectFit(page, 'last cards');
-    await last(page, 'the deck');
-    await expect(page.locator('[data-row^="deck:"]').last()).toBeInViewport({ ratio: 1 });
+    // The hero's cards show beside the chosen ones without scrolling, and the last chosen card can be reached.
+    const hero = page.getByRole('group', { name: 'Hero cards' });
+    for (const section of ['Identity', 'Hero kit', 'Nemesis set']) {
+      await expect(hero.getByRole('button', { name: section })).toBeInViewport({ ratio: 1 });
+    }
+    await page.locator('[data-row^="deck:"]').last().scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-row^="deck:"]').last()).toBeInViewport({ ratio: 0.99 });
 
     // The last row's actions open on the screen, not under it.
     await pool(page).locator('[data-row]').last().getByRole('button', { name: /^More for/ }).click();
@@ -276,20 +285,20 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900
     await page.keyboard.press('Escape');
 
     // The picture stays on the screen beside rows at every edge, off their buttons.
-    for (const list of ['pool', 'deck']) {
+    for (const list of ['pool', 'deck', 'kit']) {
       for (const target of [page.locator(`[data-row^="${list}:"]`).first(), page.locator(`[data-row^="${list}:"]`).last()]) {
-        await target.hover({ position: { x: 120, y: 20 } });
+        await target.hover({ position: { x: list === 'pool' ? 120 : 30, y: 20 } });
         await expect(image(page)).toHaveAttribute('data-hover-card', (await target.getAttribute('data-row'))!.split(':').pop()!);
         await expect(image(page)).toBeInViewport({ ratio: 0.99 });
         const picture = (await image(page).boundingBox())!;
-        const controls = (await target.locator('[data-controls]').boundingBox())!;
+        const controls = (await (list === 'pool' ? target.locator('[data-controls]') : target).boundingBox())!;
         expect(picture.x + picture.width <= controls.x || picture.x >= controls.x + controls.width).toBe(true);
       }
     }
     await page.mouse.move(5, 5);
     await expect(image(page)).toHaveCount(0);
 
-    for (const name of [/^Hero kit/, /^Analysis/, /^Hand/, /^Export/]) {
+    for (const name of [/^Analysis/, /^Hand/, /^Export/]) {
       await tool(page, name).click();
       if (String(name).includes('Hand')) {
         await page.getByRole('spinbutton', { name: 'Hand size' }).fill('12');
@@ -361,7 +370,7 @@ test('a deck takes cards of any aspect, with no aspect to choose and no warning'
   await pick(page, 'Logan');
   await expect(page.getByRole('group', { name: /^Aspect \(choose/ })).toHaveCount(0);
   // One deck, with no list of decks and no maybe board.
-  await expect(page.getByRole('group', { name: 'Deck view' }).getByRole('button')).toHaveText(['Deck 15', 'Hero kit 15', 'Analysis', 'Hand', 'Export']);
+  await expect(page.getByRole('group', { name: 'Deck view' }).getByRole('button')).toHaveText(['Deck 15', 'Analysis', 'Hand', 'Export']);
   for (const [id, name] of [['08011', 'Agent Coulson'], ['01051', 'Tigra']]) {
     await search(page).fill(name);
     await page.locator(`[data-row="pool:${id}"]`).getByRole('button', { name: `Add ${name}` }).click();
@@ -382,17 +391,15 @@ test('keyboard: add three, change to one, undo and redo in both lists', async ({
   await expect(search(page)).toBeFocused();
   await page.keyboard.type('haymaker');
   await row(page, 'Haymaker').getByRole('button', { name: /^Haymaker/ }).focus();
+  const stack = page.locator('[data-row="deck:01087"]');
 
   for (const list of ['pool', 'deck']) {
-    await page.keyboard.press('3');
-    await expect(pressed(page, 'Haymaker', list)).toHaveText('3');
-    await page.keyboard.press('1');
-    await expect(pressed(page, 'Haymaker', list)).toHaveText('1');
-    await page.keyboard.press('Control+z');
-    await expect(pressed(page, 'Haymaker', list)).toHaveText('3');
-    await page.keyboard.press('Control+Shift+z');
-    await expect(pressed(page, 'Haymaker', list)).toHaveText('1');
-    await row(page, 'Haymaker', 'deck').getByRole('button', { name: /^Haymaker/ }).focus();
+    for (const [key, copies] of [['3', 3], ['1', 1], ['Control+z', 3], ['Control+Shift+z', 1]] as const) {
+      await page.keyboard.press(key);
+      await expect(pressed(page, 'Haymaker', 'pool'), `${list} ${key}`).toHaveText(String(copies));
+      await expect(stack.locator('img'), `${list} ${key}`).toHaveCount(copies);
+    }
+    await stack.getByRole('button', { name: /^Add Haymaker/ }).focus();
   }
   await expect(search(page)).toHaveValue('haymaker');
 });
@@ -409,8 +416,8 @@ test('groups, tags and analysis count copies once', async ({ page }) => {
   }
   await page.keyboard.press('Escape');
   await page.getByRole('combobox', { name: 'Group by' }).selectOption('tag');
-  await expect(page.getByRole('listitem', { name: 'core, 2 cards' })).toBeVisible();
-  await expect(page.getByRole('listitem', { name: 'damage, 2 cards' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'core, 2 cards' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'damage, 2 cards' })).toBeVisible();
   await expect(deckSize(page)).toHaveText('2 of 40-50 cards');
   const heading = page.getByRole('button', { name: 'core 2', exact: true });
   await heading.click();
@@ -432,6 +439,19 @@ test('another tab changing the deck stops this one saving and playing', async ({
   await pick(other, 'Logan');
   await expect(page.getByText(/Another tab changed your deck/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Play this deck' })).toHaveCount(0);
+});
+
+test('the panels over the card pool open on the screen in both styles', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page);
+  for (const style of ['Villain', 'Hero']) {
+    await page.getByRole('group', { name: 'Site style' }).getByRole('button', { name: style }).click();
+    for (const panel of ['Saved filters (0)', 'Shortcuts']) {
+      await page.locator('summary', { hasText: panel }).click();
+      await expect(page.locator('details[open] > :not(summary)'), `${style} ${panel}`).toBeInViewport({ ratio: 1 });
+      await page.locator('summary', { hasText: panel }).click();
+    }
+  }
 });
 
 test('saved filters come back after a reload', async ({ page }) => {
@@ -485,59 +505,45 @@ test('the keyboard never edits a card that is not on the screen', async ({ page 
   await page.setViewportSize({ width: 1280, height: 1000 });
   await expect.poll(() => rows.count()).toBeGreaterThan(10);
   await hide('resizing', rows.last(), () => page.setViewportSize({ width: 1280, height: 720 }));
-
-  await page.setViewportSize({ width: 1280, height: 720 });
-  // Allies hold one copy each, so every row has an Add button.
-  await chip(page, 'Ally').click();
-  for (let turn = 0; turn < 3; turn += 1) {
-    // A row's Add button is renamed once pressed, so the first one left is always the next.
-    for (const add = rows.getByRole('button', { name: /^Add / }); await add.count() > 0;) await add.first().click();
-    await next.click();
-  }
-  await hide('deck paging', page.locator('[data-row^="deck:"]').first(), () => page.getByRole('button', { name: 'Next page of the deck' }).click());
 });
 
-test('a card in several groups keeps its own page for Page Down, a click and the arrows', async ({ page }) => {
+test('the arrows walk every stack of a deck grouped by trait, one at a time and in view', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/deckbuilder');
   await pick(page, 'Logan');
   await chip(page, 'Ally').click();
+  // A row's Add button is renamed once pressed, so the first one left is always the next.
   const adds = pool(page).locator('[data-row]').getByRole('button', { name: /^Add / });
-  for (let turn = 0; turn < 2; turn += 1) {
-    while (await adds.count() > 0) await adds.first().click();
-    await page.getByRole('button', { name: 'Next page of cards' }).click();
-  }
+  while (await adds.count() > 0) await adds.first().click();
   await page.getByRole('combobox', { name: 'Group by' }).selectOption('trait');
-  const rows = page.locator('[data-row^="deck:"]');
-  const range = page.getByRole('navigation', { name: 'Pages of the deck' }).locator('span').filter({ hasText: ' of ' }).last();
-  const start = async () => parseInt((await range.textContent())!, 10);
-  const next = page.getByRole('button', { name: 'Next page of the deck' });
-  await rows.first().getByRole('button').first().click();
-  let pages = 1;
-  while (await next.isEnabled()) {
-    const before = await start();
-    await page.keyboard.press('PageDown');
-    await expect.poll(start).toBeGreaterThan(before);
+  const stacks = page.locator('[data-row^="deck:"]');
+  const count = await stacks.count();
+  // Some allies have several traits, so they show more than once.
+  expect(count).toBeGreaterThan(new Set(await stacks.evaluateAll(all => all.map(one => one.getAttribute('data-row')))).size);
+  await stacks.first().getByRole('button').first().focus();
+  for (let index = 1; index < count; index += 1) {
+    await page.keyboard.press('ArrowDown');
     await expect(page.locator('[data-selected]')).toHaveCount(1);
-    pages += 1;
+    await expect(stacks.nth(index)).toHaveAttribute('data-selected');
+    await expect(stacks.nth(index).getByRole('button').first()).toBeFocused();
+    await expect(stacks.nth(index)).toBeInViewport({ ratio: 0.8 });
   }
-  expect(pages).toBeGreaterThan(3);
+});
 
-  // Every row on the last page can be clicked and walked through without leaving it.
-  const last = await start();
-  const count = await rows.count();
-  expect(count).toBeGreaterThan(2);
-  for (let index = 0; index < count; index += 1) {
-    await rows.nth(index).getByRole('button').first().click();
-    await expect(rows.nth(index)).toHaveAttribute('data-selected');
-    expect(await start()).toBe(last);
-  }
-  for (let index = count - 2; index >= 0; index -= 1) {
-    await page.keyboard.press('ArrowUp');
-    await expect(rows.nth(index)).toHaveAttribute('data-selected');
-    await expect(rows.nth(index).getByRole('button').first()).toBeFocused();
-    expect(await start()).toBe(last);
-  }
+test('a phone can take a card out of the deck without a right-click', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true });
+  await startWithList(context);
+  const page = await context.newPage();
+  await open(page);
+  await search(page).fill('nick fury');
+  await row(page, 'Nick Fury').getByRole('button', { name: 'Add Nick Fury' }).tap();
+  await page.getByRole('button', { name: 'Deck (1)' }).tap();
+  const remove = page.getByRole('button', { name: 'Remove one Nick Fury' });
+  await expect(remove).toHaveCSS('opacity', '1');
+  await remove.tap();
+  await expect(page.getByRole('button', { name: 'Deck (0)' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await context.close();
 });
 
 test('every saved filter can be applied and deleted with the mouse, up to fifty long names', async ({ page }) => {
@@ -599,13 +605,15 @@ test('a test hand draws, replaces once and shows opening odds without changing t
 });
 
 test('the deckbuilder has no accessibility violations', async ({ page }) => {
+  // A button halfway between two colors is not what is being checked.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
   const violations = async () => (await new AxeBuilder({ page }).include('main').analyze()).violations.map(({ id, nodes }) => [id, nodes[0].html]);
   await page.goto('/deckbuilder');
   await expect(page.getByRole('list', { name: 'Heroes' })).toBeVisible();
   expect(await violations()).toEqual([]);
   await pick(page, 'Peter Parker');
-  for (const name of [/^Hero kit/, /^Analysis/, /^Hand/, /^Export/, /^Deck /]) {
+  for (const name of [/^Analysis/, /^Hand/, /^Export/, /^Deck /]) {
     await tool(page, name).click();
     expect(await violations(), String(name)).toEqual([]);
   }
@@ -645,4 +653,40 @@ test('a click adds the card image to the deck and a right-click takes it out', a
   // The shortcut list says Space adds one here.
   await page.keyboard.press('Space');
   await expect(deckSize(page)).toHaveText(/^1 of/);
+});
+
+test('a player side scheme is the size of the other cards, turned sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Art of the printed shape: the page measures it, and the usual square stand-in would count as upright.
+  const { cards } = JSON.parse(readFileSync('src/data/card-catalog.json', 'utf8')) as { cards: { id: string; type: string }[] };
+  const sideways = cards.filter(card => card.type === 'Player Side Scheme').map(card => card.id);
+  await page.route('**/api/card-images/**', route => {
+    const [width, height] = sideways.some(id => route.request().url().includes(id)) ? [1030, 710] : [710, 1030];
+    return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>` });
+  });
+  await open(page);
+  await pool(page).getByRole('button', { name: 'Images', exact: true }).click();
+  const size = async (list: string, orientation: string) =>
+    (await page.locator(`[data-row^="${list}:"] [data-orientation="${orientation}"]`).first().boundingBox())!;
+  const expectTurned = async (list: string) => {
+    const upright = await size(list, 'portrait');
+    const turned = await size(list, 'landscape');
+    expect(Math.abs(turned.width - upright.height)).toBeLessThan(1);
+    expect(Math.abs(turned.height - upright.width)).toBeLessThan(1);
+  };
+  await chip(page, 'Player Side Scheme').click();
+  const schemes = pool(page).locator('[data-row]:has([data-orientation="landscape"])');
+  await schemes.first().getByRole('button').click();
+  // Two fit side by side.
+  expect((await schemes.nth(1).boundingBox())!.y).toBe((await schemes.first().boundingBox())!.y);
+  await chip(page, 'Player Side Scheme').click();
+  await search(page).fill('nick fury');
+  await page.locator('[data-row="pool:01084"] button').click();
+  await expectTurned('deck');
+  await search(page).fill('');
+  await pool(page).getByRole('combobox', { name: 'Sort' }).selectOption('type');
+  await chip(page, 'Resource').click();
+  await chip(page, 'Player Side Scheme').click();
+  await expect(schemes.first()).toBeAttached();
+  await expectTurned('pool');
 });

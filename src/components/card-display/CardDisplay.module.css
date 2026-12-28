@@ -7,9 +7,10 @@
 }
 
 .tabs p {
+    font-family: var(--font-label, inherit);
     margin: 0;
     color: var(--color-text-muted);
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
 }
 
 .tabList {
@@ -60,8 +61,14 @@
     }
 }
 
+/*
+ * Each font has one job here, and no line mixes two:
+ *   heading - the card's name, and nothing else
+ *   reading - what the card says: second name, rules, flavor
+ *   label   - what the card is: the facts, and the controls
+ */
 .rightContent h1 {
-    margin: 0 0 var(--space-4);
+    margin: 0;
     font-size: var(--text-title);
     font-weight: 800;
     letter-spacing: -0.015em;
@@ -71,37 +78,61 @@
     display: block;
     margin-top: var(--space-1);
     color: var(--color-text-muted);
+    font-family: var(--font-manrope);
     font-size: var(--text-lg);
     font-weight: 500;
     letter-spacing: 0;
+    text-transform: none;
 }
 
-.rightContent > p {
-    max-width: 62ch;
-    margin: var(--space-4) 0 0;
-    color: var(--color-text-muted);
-    font-size: var(--text-md);
-}
-
-/* Rules are what people open a card to read, so they get the largest body text. */
-.rightContent > p.rules {
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--color-rule);
-}
-
-.rulesText {
-    display: block;
-    margin-top: var(--space-1);
-    color: var(--color-text);
+/* What people open a card to read, so it comes first and is the largest text after the name. */
+.rules {
+    max-width: 58ch;
+    margin: var(--space-5) 0 0;
     font-size: 1.1875rem;
     line-height: 1.6;
     white-space: pre-line;
+    text-wrap: pretty;
 }
 
-.value {
-    color: var(--color-text);
+/* Upright: Manrope has no italic, and a browser's imitation is a slant. */
+.flavor {
+    max-width: 62ch;
+    margin: var(--space-4) 0 0;
+    padding-left: var(--space-3);
+    border-left: 2px solid var(--color-pill-border);
+    color: var(--color-text-muted);
+    font-size: 1rem;
+    line-height: 1.6;
+    text-wrap: pretty;
 }
 
-.flavor .value {
-    font-style: italic;
+.facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2) var(--space-5);
+    margin: var(--space-5) 0;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-rule);
+    font-family: var(--font-label, inherit);
+    font-size: var(--text-md);
+}
+
+.facts > div {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    align-content: center;
+    /* Rows without a pill keep the same rhythm. */
+    min-height: var(--pill-height);
+}
+
+.facts dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.facts dd {
+    margin: 0;
 }

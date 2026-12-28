@@ -38,10 +38,6 @@ export const removeTag = (draft: Draft, id: string, tag: string): Draft => {
   return { ...draft, tags: remaining.length > 0 ? { ...others, [id]: remaining } : others };
 };
 
-/** Every tag in use, in order. */
-export const allTags = (draft: Draft): string[] =>
-  Array.from(new Set(Object.values(draft.tags).flat())).sort((a, b) => a.localeCompare(b));
-
 /** Reads a stored draft. Unknown cards and malformed values are dropped, never guessed. */
 export const parseDraft = (value: unknown): Draft => {
   if (typeof value !== 'object' || value === null) return EMPTY_DRAFT;

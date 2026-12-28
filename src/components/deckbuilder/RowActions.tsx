@@ -13,8 +13,6 @@ const rulesOf = (id: string): string => (RULES[id] ?? '').replace(/\[\[([^\]]+)\
 export interface RowActionsProps {
   open: boolean;
   onOpen: (open: boolean) => void;
-  /** Fixed kit cards have details only. */
-  fixed?: boolean;
   tags: string[];
   onAddTag: (tag: string) => void;
   onRemoveTag: (tag: string) => void;
@@ -39,7 +37,7 @@ export const ActionsToggle: React.FC<{ card: CatalogCard; open: boolean; onOpen:
  * Floats over the list, so it takes no space until it is opened.
  */
 const RowActions: React.FC<RowActionsProps & { card: CatalogCard }> = ({
-  card, open, onOpen, fixed, tags, onAddTag, onRemoveTag,
+  card, open, onOpen, tags, onAddTag, onRemoveTag,
 }) => {
   const [tag, setTag] = useState('');
   const panel = useRef<HTMLDivElement>(null);
@@ -71,33 +69,29 @@ const RowActions: React.FC<RowActionsProps & { card: CatalogCard }> = ({
 
   return (
     <div ref={panel} className={styles.actions} style={{ top: top ?? '100%' }} role="group" aria-label={`${card.name}: more`}>
-      {!fixed && (
-        <>
-          <form
-            className={styles.row}
-            onSubmit={event => {
-              event.preventDefault();
-              onAddTag(tag);
-              setTag('');
-            }}
-          >
-            <label className={styles.inline}>
-              Tag
-              <input value={tag} maxLength={MAX_TAG_LENGTH} onChange={event => setTag(event.target.value)} placeholder="ramp" />
-            </label>
-            <button type="submit" disabled={!tag.trim()}>Add tag</button>
-          </form>
-          {tags.length > 0 && (
-            <ul className={styles.tagList} aria-label="Tags">
-              {tags.map(label => (
-                <li key={label}>
-                  {label}
-                  <button type="button" aria-label={`Remove tag ${label}`} onClick={() => onRemoveTag(label)}>×</button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+      <form
+        className={styles.row}
+        onSubmit={event => {
+          event.preventDefault();
+          onAddTag(tag);
+          setTag('');
+        }}
+      >
+        <label className={styles.inline}>
+          Tag
+          <input value={tag} maxLength={MAX_TAG_LENGTH} onChange={event => setTag(event.target.value)} placeholder="ramp" />
+        </label>
+        <button type="submit" disabled={!tag.trim()}>Add tag</button>
+      </form>
+      {tags.length > 0 && (
+        <ul className={styles.tagList} aria-label="Tags">
+          {tags.map(label => (
+            <li key={label}>
+              {label}
+              <button type="button" aria-label={`Remove tag ${label}`} onClick={() => onRemoveTag(label)}>×</button>
+            </li>
+          ))}
+        </ul>
       )}
       <div className={styles.details}>
         <p className={styles.row}><AspectBadge aspect={card.aspect} /> <span>{card.type}</span></p>

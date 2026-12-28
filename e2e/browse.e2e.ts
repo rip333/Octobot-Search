@@ -107,6 +107,8 @@ for (const { name, path } of PAGES) {
   test(`${name} has no serious accessibility violations`, async ({ page }) => {
     await page.goto(path);
     await settled(page);
+    // A card still fading in has not reached its own colors.
+    await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
     const { violations } = await new AxeBuilder({ page }).include('#__next').analyze();
     const serious = violations.filter(({ impact }) => impact === 'serious' || impact === 'critical');
     expect(serious.map(({ id, nodes }) => `${id}: ${nodes.map(node => node.target).join(' | ')}`)).toEqual([]);

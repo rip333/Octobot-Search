@@ -15,6 +15,10 @@ interface CardProps {
 const printingKeyOf = (printing: Card['Printings'][number], index: number) =>
     `${printing.ArtificialId}:${printing.PackId}:${printing.PackNumber}:${index}`;
 
+const Fact: React.FC<React.PropsWithChildren<{ name: string }>> = ({ name, children }) => (
+    <div><dt>{name}</dt><dd>{children}</dd></div>
+);
+
 const CardDisplay: React.FC<CardProps> = ({ card }) => {
     const [activePrintingKey, setActivePrintingKey] = useState<string | null>(null);
     const catalog = useCatalog();
@@ -36,7 +40,7 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
         <div>
             {multiplePrintings && (
                 <div className={styles.tabs}>
-                    <p id="printings-label">Printings:</p>
+                    <p id="printings-label">Printings</p>
                     <div role="group" className={styles.tabList} aria-labelledby="printings-label">
                         {usablePrintings.map((printing, index) => {
                             const printingKey = printingKeyOf(printing, index);
@@ -73,9 +77,18 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
                             </>
                         )}
                     </h1>
-                    <ul className={sharedStyles.buttonGrid} aria-label="Collections with this card">
-                        {collectionLinks(card, selectedPrinting, catalog).map(({ href, label, color }) => (
-                            <li key={label}>
+                    {card.Rules && (
+                        <>
+                            <h2 className={sharedStyles.visuallyHidden}>Rules</h2>
+                            <p className={styles.rules}><CardRulesText text={card.Rules} /></p>
+                        </>
+                    )}
+                    {flavor !== "" && (
+                        <p className={styles.flavor}><span className={sharedStyles.visuallyHidden}>Flavor: </span>{flavor}</p>
+                    )}
+                    <dl className={styles.facts}>
+                        {collectionLinks(card, selectedPrinting, catalog).map(({ kind, href, label, color }) => (
+                            <Fact key={kind} name={kind}>
                                 {href ? (
                                     <Link
                                         href={href}
@@ -85,24 +98,14 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
                                     >
                                         {label}
                                     </Link>
-                                ) : <span className={sharedStyles.plainPill}>{label}</span>}
-                            </li>
+                                ) : label}
+                            </Fact>
                         ))}
-                    </ul>
-                    {card.Rules && (
-                        <p className={styles.rules}>
-                            Rules: <span className={styles.rulesText}><CardRulesText text={card.Rules} /></span>
-                        </p>
-                    )}
-                    {flavor !== "" && (
-                        <p className={styles.flavor}>Flavor: <span className={styles.value}>{flavor}</span></p>
-                    )}
-                    {card.Traits && card.Traits.length > 0 && (
-                        <p>Traits: <span className={styles.value}>{card.Traits.join(", ")}</span></p>
-                    )}
-                    {packNumber && <p>Pack Number: {packNumber}</p>}
+                        {card.Traits && card.Traits.length > 0 && <Fact name="Traits">{card.Traits.join(", ")}</Fact>}
+                        {packNumber && <Fact name="Pack number">{packNumber}</Fact>}
+                    </dl>
                     {card.Official && (
-                        <p><Link href={{ pathname: '/play', query: { add: `/card/${card.Id}` } }}>Add to play area</Link></p>
+                        <Link href={{ pathname: '/play', query: { add: `/card/${card.Id}` } }} className={sharedStyles.pill}>Add to play area</Link>
                     )}
                 </div>
             </div>

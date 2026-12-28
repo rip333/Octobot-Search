@@ -19,6 +19,8 @@ const Header: React.FC<HeaderProps> = ({ miniLogo }) => (
       <>
         <Link href="/">
           <Image src={logo} className={styles.OctobotLogo} alt="Octobot Search home" priority />
+          {/* The Villain logo has no name in its art. The image's text already says it aloud. */}
+          <span className={styles.OctobotName} aria-hidden="true">Octobot</span>
         </Link>
         <Link href="/" className={styles.OctobotMobileLink} aria-hidden="true" tabIndex={-1}>
           {/* Mobile-only duplicate of the link above; hidden from assistive tech

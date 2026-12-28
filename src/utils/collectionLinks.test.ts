@@ -23,7 +23,7 @@ describe('collectionLinks', () => {
   it('keeps the label but no link for values without a collection', () => {
     const links = collectionLinks(makeCard({ Id: '1', Classification: 'Unheard Of', Type: 'Gizmo' }), { ...printing, SetId: '', PackId: '' });
     expect(links.map(({ href, label }) => [label, href])).toEqual([
-      ['Classification: Unheard Of', undefined], ['Type: Gizmo', undefined],
+      ['Unheard Of', undefined], ['Gizmo', undefined],
     ]);
   });
 
@@ -33,6 +33,6 @@ describe('collectionLinks', () => {
       packs: [{ Id: UUID, Name: 'Core Set', Number: '1' }],
     };
     const labels = collectionLinks(makeCard({ Id: '1' }), printing, lists).map(({ label }) => label);
-    expect(labels.slice(-2)).toEqual(['Set: Rhino', 'Pack: Core Set']);
+    expect(labels.slice(-2)).toEqual(['Rhino', 'Core Set']);
   });
 });

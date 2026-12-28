@@ -3,7 +3,7 @@ import { PageRange, clampPage, pageOf, paginate, rangeText } from '@/deck/paging
 import styles from './Deckbuilder.module.css';
 
 /** Heights the stylesheet gives each kind of line, in pixels. Paging counts with these. */
-export const LINE = { row: 44, heading: 30, pager: 36 } as const;
+export const LINE = { row: 44, pager: 36 } as const;
 
 /** True when the page fits the screen: lists page to the space they have instead of scrolling. */
 export const FitContext = createContext(false);

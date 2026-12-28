@@ -13,6 +13,7 @@ import Chips, { Chip } from './Chips';
 import { HoverTarget } from './HoverCard';
 import { FitContext, LINE, PagedList, PagerHandle, useRoomBelow } from './Paged';
 import { RowActionsProps } from './RowActions';
+import sharedStyles from '@/styles/Shared.module.css';
 import styles from './Deckbuilder.module.css';
 
 /** Rows per page when the screen is not fitted, as before paging by height. */
@@ -112,7 +113,7 @@ interface CardPoolProps {
   onPreview: (target: HoverTarget | null, source: PreviewSource) => void;
   onSelect: (id: string) => void;
   onChange: (card: CatalogCard, copies: number) => void;
-  actionsFor: (card: CatalogCard) => Omit<RowActionsProps, 'fixed'>;
+  actionsFor: (card: CatalogCard) => RowActionsProps;
   pager: React.Ref<PagerHandle>;
   onPageChange: () => void;
   presets: PresetProps;
@@ -151,7 +152,7 @@ const CardPool: React.FC<CardPoolProps> = ({
           <ShortcutLegend images={images} />
         </div>
         <label className={styles.search}>
-          <span className={styles.visuallyHidden}>Name, trait or card text</span>
+          <span className={sharedStyles.visuallyHidden}>Name, trait or card text</span>
           <input
             ref={searchRef}
             type="search"
@@ -206,7 +207,6 @@ const CardPool: React.FC<CardPoolProps> = ({
           ) : (
             <CardRow
               card={card}
-              list="pool"
               copies={deck.cards[card.id] ?? 0}
               limit={copyLimit(deck, card)}
               selected={selectedKey === card.id}

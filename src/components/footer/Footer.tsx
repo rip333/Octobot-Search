@@ -1,4 +1,5 @@
 import React from 'react';
+import StyleSwitch from './StyleSwitch';
 import styles from './Footer.module.css';
 
 const Footer: React.FC = () => (
@@ -39,6 +40,7 @@ const Footer: React.FC = () => (
                 </li>
             </ul>
         </nav>
+        <StyleSwitch />
     </footer>
 );
 

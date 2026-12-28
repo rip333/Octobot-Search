@@ -1,0 +1,29 @@
+.find {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-block: var(--space-4);
+}
+
+.find label {
+    font-weight: 600;
+}
+
+.find input {
+    box-sizing: border-box;
+    flex: 0 1 280px;
+    min-width: 0;
+    min-height: var(--pill-height);
+    padding: 5px 12px;
+    border: 1px solid var(--color-field);
+    border-radius: var(--radius);
+    background-color: var(--color-field);
+    color: var(--color-on-field);
+    font: inherit;
+}
+
+.find p {
+    margin: 0;
+    color: var(--color-text-muted);
+}

@@ -33,6 +33,7 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - `src/pages/api/card-images/v1/[origin]/[...filename].ts` — cacheable Cerebro image bytes.
 - `src/components` — reusable UI components.
 - `src/models` — the narrow, consumed subset of each upstream shape.
+- `src/utils/releaseOrder.ts` — release order for every card list, read from the product number that opens an official card ID.
 - `src/utils` — pure helpers (collections, filtering, rules tokenizing, card vocabulary, contrast).
 - `src/utils/searchText.ts` — search limits, tokenizing, and normalization. Text must pass `checkSearchText`
   before a query is built; a search without terms would match every official card.
@@ -51,9 +52,13 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
   (chips, `t:`/`c<=`/`r:`/`a:`/`trait:`/`text:`/`in:` operators and stable sort), `draft.ts` (tags,
   undo history), `library.ts` (versioned `octobot-deck-library`, mirrored as the plain active deck to
   `octobot-deck`, which Play reads; the page builds one deck and keeps any others stored), `analysis.ts`, `presets.ts`, `shortcuts.ts` and
-  `draw.ts` (opening hands from Play's own pile placement). Tags never reach export or Play.
-- `src/components/deckbuilder/CardTile.tsx` — the pool's default Images view: click adds a copy, right-click removes one. It is the one
-  list that scrolls inside the fitted desktop page, 60 cards a page. The choice is kept in `octobot-deck-images`.
+  `draw.ts` (opening hands from Play's own pile placement). Tags never reach export or Play. `deckLink.ts` is the
+  shareable `/deckbuilder?hero=...&cards=01088x2,...` address; Play and `octobot-tts/src/deck_importer` read the same format.
+- `src/components/deckbuilder/CardTile.tsx` — the pool's default Images view: click adds a copy, right-click removes one. It
+  scrolls inside the fitted desktop page, 60 cards a page. The choice is kept in `octobot-deck-images`.
+- `src/components/deckbuilder/DeckList.tsx`, `CardStack.tsx` — the Deck tab, card images only: chosen cards in groups beside the hero's
+  identity, kit, nemesis set and obligation (`src/deck/heroCards.ts`), one image per copy, up to four. Both halves scroll in the fitted
+  page. Tags and card details are edited in the pool's List view.
 - `src/play/table.ts` — the play area's state. Every change goes through `applyAction`; a randomized test
   proves no action loses or duplicates a card. `importCards.ts` turns a page, deck, or list into piles.
 - `src/play/encounterLink.ts`, `src/utils/encounter.ts` — the `/encounter` page's link and selection rules. The address
@@ -61,11 +66,20 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - `src/pages/api/browse/merlin/[pack].ts` — one community set for `/play`, as Merlin blocks browser calls.
 - `src/globals.css` — the color, spacing, and type tokens. Use them instead of raw values;
   `src/utils/contrast.ts` mirrors the colors and its test fails if they differ.
+- `src/marathon.css` — the Villain style, on by default: the same tokens with other values, plus fonts and square corners.
+  The footer's `StyleSwitch` sets `<html data-style="marathon">` through `src/utils/siteStyle.ts`, which keeps a
+  choice of Hero in `octobot-style`; an inline script in `_document.tsx` restores it before the first paint. New interface corners use
+  `--radius` or `calc(Npx * var(--round))`, so they turn square with it; card corners stay round. `/rip` keeps its own look.
 - `src/utils/catalogStore.ts`, `src/utils/collectionPlace.ts` — set and pack names and neighbors for collection and
   card pages. They reuse the homepage's lists, or its static Next data file, so no page adds a Cerebro query.
-- `src/utils/recentCards.ts` — the last ten cards opened, kept in this browser only.
+- `src/utils/recentCards.ts` — the last ten cards opened, kept in this browser only. `RecentCards` lists them, but no page
+  shows it until a later feature needs it.
+- `src/utils/slowNavigation.ts` — loads a page in full when a click has not opened it within two seconds.
 - Links to collections set `prefetch={false}`. The homepage has hundreds, and each prefetch can cost a Cerebro query.
-- `src/components/play/useTableView.ts` — the play table's zoom, pan and fit. `PlayArea` keeps pointer and keyboard handling.
+- `src/components/play/PlayArea.tsx` — the play table's pointer and keyboard handling. `TableStack` and `TableCounter` draw one pile or counter,
+  `useTableView` keeps zoom, pan and fit, `useShuffles` the shuffle effect. `src/play/tableKeys.ts` says what each key means.
+- `src/components/deckbuilder/Deckbuilder.tsx` — the saved deck, its undo steps and the page layout. `DeckHeader` is the top bar,
+  `useSelection` the selected card and its picture, `useDeckKeys` the shortcuts, `usePresets` the saved filters.
 - Finished plans and audits live in the portfolio vault, `obsidian/Octobot/Plans/`, not in this repository.
 - `e2e/` — Playwright checks jsdom cannot do, run offline against fixtures with `npm run test:e2e`.
 - `src/merlin-adapter.ts` — maps `MerlinCard`/`MerlinPack` onto the shared `Card`/`CardSet` shapes.

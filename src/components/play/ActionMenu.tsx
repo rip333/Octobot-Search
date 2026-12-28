@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ACCELERATION, Action, CARD_HEIGHT, COUNTER_TYPES, FIRST_PLAYER, Form, HEALTH, Owner, STATUS_CARDS, Stack, Table, canChangeForm, findPile, formOf, openCounterSpot, startingValue, topCard,
+  ACCELERATION, Action, CARD_HEIGHT, COUNTER_TYPES, FIRST_PLAYER, Form, HEALTH, Owner, STATUS_CARDS, Stack, Table, canChangeForm, findPile, formOf, openCounterSpot, startingValue, topCard, topFirst,
   visibleSide,
 } from '@/play/table';
 import styles from './PlayArea.module.css';
@@ -23,8 +23,6 @@ interface ActionMenuProps {
   onClose: () => void;
   seed: () => number;
 }
-
-const topFirst = (stack: Stack) => [...stack.cards].reverse().map(card => card.id);
 
 const ActionMenu: React.FC<ActionMenuProps> = ({ table, target, onAction, onEnlarge, onLook, onClose, seed }) => {
   const menu = useRef<HTMLDivElement>(null);
