@@ -1,10 +1,11 @@
 import cardText from '@/data/card-text.json';
 import { CatalogCard, DECK_POOL } from '@/utils/cardCatalog';
+import { compareRelease } from '@/utils/releaseOrder';
 import { normalizeSearchText, normalizedSearchTokens } from '@/utils/searchText';
 import { aspectClassification, VARIABLE_COST } from './cardCues';
 import { Deck } from './deck';
 
-export type PoolSort = 'relevance' | 'name' | 'type' | 'cost' | 'aspect' | 'resource' | 'copies';
+export type PoolSort = 'relevance' | 'name' | 'newest' | 'oldest' | 'type' | 'cost' | 'aspect' | 'resource' | 'copies';
 
 export interface PoolFilter {
   /** Words, "quoted phrases" and operators such as `t:ally` or `c<=2`. */
@@ -27,7 +28,8 @@ export const NO_FILTER: PoolFilter = {
 };
 
 export const POOL_SORTS: ReadonlyArray<[PoolSort, string]> = [
-  ['relevance', 'Best match'], ['name', 'Name'], ['type', 'Type'], ['cost', 'Cost'],
+  ['relevance', 'Best match'], ['name', 'Name'],
+  ['oldest', 'Oldest release'], ['newest', 'Newest release'], ['type', 'Type'], ['cost', 'Cost'],
   ['aspect', 'Aspect'], ['resource', 'Resource'], ['copies', 'Copies in deck'],
 ];
 
@@ -164,6 +166,8 @@ const byName = (a: CatalogCard, b: CatalogCard) => a.name.localeCompare(b.name) 
 
 export const sortCards = (cards: CatalogCard[], sort: PoolSort, deck: Deck): CatalogCard[] => {
   const key: Record<Exclude<PoolSort, 'relevance' | 'name'>, (a: CatalogCard, b: CatalogCard) => number> = {
+    newest: (a, b) => compareRelease(a.id, b.id, 'newest'),
+    oldest: (a, b) => compareRelease(a.id, b.id, 'oldest'),
     type: (a, b) => a.type.localeCompare(b.type),
     cost: (a, b) => costRank(a) - costRank(b),
     aspect: (a, b) => a.aspect.localeCompare(b.aspect),

@@ -77,16 +77,46 @@ export const PALETTE = {
   'on-field': '#14202e',
   'field-hint': '#566575',
   focus: '#ffffff',
+  'control-border': '#6b7c93',
+  table: '#0b1c33',
+  'pile-near': '#51647f',
+  'pile-far': '#33465f',
 } as const;
 
-export const PAGE_BACKGROUND = parseHex(PALETTE.page);
+type Palette = Record<keyof typeof PALETTE, string>;
+
+/** The same tokens in `src/marathon.css`. */
+export const MARATHON_PALETTE: Palette = {
+  page: '#000000',
+  surface: '#111111',
+  rule: '#3a3a3a',
+  pill: '#1b1b1b',
+  'pill-border': '#5c5c5c',
+  text: '#ffffff',
+  'text-muted': '#b6b7be',
+  accent: '#c0fe04',
+  'on-accent': '#000000',
+  action: '#5300ff',
+  'action-hover': '#3d00bd',
+  'on-action': '#ffffff',
+  notice: '#f24723',
+  field: '#d7d7d7',
+  'on-field': '#000000',
+  'field-hint': '#4a4a4a',
+  focus: '#ffffff',
+  'control-border': '#7a7a7a',
+  table: '#0a0a0a',
+  'pile-near': '#7a7a7a',
+  'pile-far': '#4a4a4a',
+};
 
 const pair = (
+  palette: Palette,
   name: string,
   foreground: keyof typeof PALETTE,
   background: keyof typeof PALETTE,
   minimum: number = AA_NORMAL_TEXT,
-) => ({ name, foreground: parseHex(PALETTE[foreground]), background: parseHex(PALETTE[background]), minimum });
+) => ({ name, foreground: parseHex(palette[foreground]), background: parseHex(palette[background]), minimum });
 
 /**
  * Every foreground/background pair the UI declares, so a palette edit that
@@ -94,34 +124,34 @@ const pair = (
  *
  * Each entry names the stylesheet it mirrors; update both together.
  */
-export const UI_COLOR_PAIRS: ReadonlyArray<{
+export const uiColorPairs = (palette: Palette): ReadonlyArray<{
   name: string;
   foreground: Rgb;
   background: Rgb;
   minimum: number;
-}> = [
-  pair('body text on page background (globals.css)', 'text', 'page'),
-  pair('muted text: group counts, match excerpts, card facts (several modules)', 'text-muted', 'page'),
-  pair('filter hint on the panel (FilterOptions.module.css .filterHint)', 'text-muted', 'surface'),
-  pair('filter group label on the panel (FilterOptions.module.css .filterGroupLabel)', 'text', 'surface'),
-  pair('missing-art card name (CardImage.module.css .fallback)', 'text', 'surface'),
-  pair('pill label (Shared.module.css .pill, FilterOptions.module.css .chip)', 'text', 'pill'),
-  pair('filter button chevron (FilterOptions.module.css .chevron)', 'text-muted', 'pill'),
-  pair('pill label under the pointer (Shared.module.css .pill:hover)', 'on-action', 'action'),
-  pair('pill label while pressed (Shared.module.css .pill:active)', 'on-action', 'action-hover'),
-  pair('selected chip, printing, and source (FilterOptions, CardDisplay, Browse)', 'on-accent', 'accent'),
-  pair('text links: jump row, footer, clear all', 'accent', 'page'),
-  pair('search button (SearchBar.module.css .searchButton)', 'on-action', 'action'),
-  pair('search text (SearchBar.module.css input)', 'on-field', 'field'),
-  pair('search placeholder (SearchBar.module.css ::placeholder)', 'field-hint', 'field'),
-  pair('notices (Browse .unavailable, search .fallbackNotice, SearchBar .problem)', 'notice', 'page'),
-  pair('focus ring against page background', 'focus', 'page', AA_LARGE_TEXT),
-  pair('focus ring against the filter panel', 'focus', 'surface', AA_LARGE_TEXT),
-  pair('selected chip against the filter panel', 'accent', 'surface', AA_LARGE_TEXT),
+}> => [
+  pair(palette, 'body text on page background (globals.css)', 'text', 'page'),
+  pair(palette, 'muted text: group counts, match excerpts, card facts (several modules)', 'text-muted', 'page'),
+  pair(palette, 'filter hint on the panel (FilterOptions.module.css .filterHint)', 'text-muted', 'surface'),
+  pair(palette, 'filter group label on the panel (FilterOptions.module.css .filterGroupLabel)', 'text', 'surface'),
+  pair(palette, 'missing-art card name (CardImage.module.css .fallback)', 'text', 'surface'),
+  pair(palette, 'pill label (Shared.module.css .pill, FilterOptions.module.css .chip)', 'text', 'pill'),
+  pair(palette, 'filter button chevron (FilterOptions.module.css .chevron)', 'text-muted', 'pill'),
+  pair(palette, 'pill label under the pointer (Shared.module.css .pill:hover)', 'on-action', 'action'),
+  pair(palette, 'pill label while pressed (Shared.module.css .pill:active)', 'on-action', 'action-hover'),
+  pair(palette, 'selected chip, printing, and source (FilterOptions, CardDisplay, Browse)', 'on-accent', 'accent'),
+  pair(palette, 'text links: jump row, footer, clear all', 'accent', 'page'),
+  pair(palette, 'search button (SearchBar.module.css .searchButton)', 'on-action', 'action'),
+  pair(palette, 'search text (SearchBar.module.css input)', 'on-field', 'field'),
+  pair(palette, 'search placeholder (SearchBar.module.css ::placeholder)', 'field-hint', 'field'),
+  pair(palette, 'notices (Browse .unavailable, search .fallbackNotice, SearchBar .problem)', 'notice', 'page'),
+  pair(palette, 'focus ring against page background', 'focus', 'page', AA_LARGE_TEXT),
+  pair(palette, 'focus ring against the filter panel', 'focus', 'surface', AA_LARGE_TEXT),
+  pair(palette, 'selected chip against the filter panel', 'accent', 'surface', AA_LARGE_TEXT),
   ...CARD_CLASSIFICATIONS.map(({ name, color }) => ({
     name: `${name} pill border against the page (Shared.module.css .aspectPill)`,
     foreground: parseHex(color),
-    background: PAGE_BACKGROUND,
+    background: parseHex(palette.page),
     minimum: AA_LARGE_TEXT,
   })),
 ];

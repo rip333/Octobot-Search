@@ -5,6 +5,7 @@
 
 .OctobotHeader a {
     display: block;
+    text-decoration: none;
     border-radius: var(--radius);
 }
 
@@ -24,7 +25,8 @@
     object-fit: cover;
 }
 
-.OctobotLogo {
+.OctobotLogo,
+.OctobotName {
     display: none;
 }
 
@@ -42,4 +44,32 @@
     .OctobotHeader .OctobotMobileLink {
         display: none;
     }
+}
+
+@media (min-width: 768px) {
+    :root[data-style='marathon'] .OctobotName {
+        display: block;
+        margin-top: var(--space-1, 4px);
+        color: var(--color-text);
+        font-family: var(--font-label, inherit);
+        font-size: var(--text-sm);
+        letter-spacing: 0.4em;
+        /* Evens out the space after the last letter, which would push the word left. */
+        text-indent: 0.4em;
+        text-align: center;
+        text-transform: var(--heading-case, none);
+    }
+}
+
+/* The Villain style's own logos, in the same boxes. `content` keeps the image's alternative text. */
+:root[data-style='marathon'] .OctobotLogo { content: url('/villain-logo.webp'); }
+/* The same picture, glitching. */
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-style='marathon'] .OctobotLogo { content: url('/villain-logo-animated.webp'); }
+}
+:root[data-style='marathon'] :is(.OctobotMiniLogo img, .OctobotMobileLogo) {
+    content: url('/villain-wordmark.webp');
+    width: 100%;
+    margin-left: 0;
+    object-fit: contain;
 }

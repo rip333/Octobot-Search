@@ -131,6 +131,9 @@ export const turned = (rotation: Rotation, by: 90 | -90): Rotation => ((rotation
 
 export const topCard = (stack: Stack): CardInstance => stack.cards[stack.cards.length - 1];
 
+/** A pile's card IDs in the order they would be drawn. */
+export const topFirst = (stack: Stack): string[] => [...stack.cards].reverse().map(card => card.id);
+
 export const stackById = (table: Table, id: string | undefined): Stack | undefined =>
   table.stacks.find(stack => stack.id === id);
 
@@ -647,8 +650,7 @@ export type HistoryAction =
   | { type: 'do'; action: Action; sameStep?: boolean }
   | { type: 'switchHand'; hand: number }
   | { type: 'undo' }
-  | { type: 'redo' }
-  | { type: 'restore'; table: Table };
+  | { type: 'redo' };
 
 export const startHistory = (present: Table = EMPTY_TABLE): History => ({ past: [], present, future: [] });
 
@@ -674,8 +676,6 @@ export const historyReducer = (history: History, event: HistoryAction): History 
       return future.length === 0 ? history : {
         past: [...past, present], present: keepHand(future[0], present), future: future.slice(1),
       };
-    case 'restore':
-      return startHistory(event.table);
   }
 };
 

@@ -4,6 +4,7 @@ import sharedStyles from '@/styles/Shared.module.css';
 import { forgetRecentCards, useRecentCards } from '@/utils/recentCards';
 import styles from './RecentCards.module.css';
 
+/** On no page for now. Rip is keeping it for a later feature, and cards opened are still remembered. */
 const RecentCards: React.FC = () => {
   const cards = useRecentCards();
   if (cards.length === 0) return null;

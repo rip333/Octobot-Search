@@ -1,0 +1,92 @@
+/*
+ * The Villain style: the default, turned off by the switch in the footer
+ * (src/utils/siteStyle.ts). It only replaces the tokens in globals.css and adds
+ * a few rules; components do not know about it. Card faces, aspect colors, card
+ * backs and counters look the same in every style.
+ *
+ * Violet is only ever a fill: on black it is too dark for text or a thin line.
+ * src/utils/contrast.ts mirrors the palette, and its test fails if they differ.
+ */
+:root[data-style='marathon'] {
+    --color-page: #000000;
+    --color-surface: #111111;
+    --color-rule: #3a3a3a;
+    --color-pill: #1b1b1b;
+    --color-pill-border: #5c5c5c;
+    --color-text: #ffffff;
+    --color-text-muted: #b6b7be;
+    --color-accent: #c0fe04;
+    --color-on-accent: #000000;
+    --color-action: #5300ff;
+    --color-action-hover: #3d00bd;
+    --color-on-action: #ffffff;
+    --color-notice: #f24723;
+    --color-field: #d7d7d7;
+    --color-on-field: #000000;
+    --color-field-hint: #4a4a4a;
+    --color-focus: #ffffff;
+    --color-control-border: #7a7a7a;
+    --color-table: #0a0a0a;
+    --color-pile-near: #7a7a7a;
+    --color-pile-far: #4a4a4a;
+
+    --radius: 0;
+    --pill-radius: 0;
+    --round: 0;
+    --heading-case: uppercase;
+    --label-tracking: -0.02em;
+    /* Moves in a few hard steps, like an old display. */
+    --ease: steps(4, end);
+}
+
+/* next/font defines its variables on this element, not on :root. */
+:root[data-style='marathon'] #__next > div {
+    --font-heading: var(--font-unbounded);
+    --font-label: var(--font-dm-mono);
+}
+
+/* Fields, labels and links are set in the label font; sentences stay in Manrope. */
+:root[data-style='marathon'] :is(input, select, textarea, label, summary, kbd, nav, footer) {
+    font-family: var(--font-label);
+}
+
+/* DM Mono stops at 500; anything heavier would be a smeared copy of it. */
+:root[data-style='marathon'] body {
+    font-synthesis-weight: none;
+}
+
+:root[data-style='marathon'] ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+}
+
+/* A line of lime across the top of every page. */
+:root[data-style='marathon'] body::before {
+    content: '';
+    position: fixed;
+    z-index: 10;
+    inset: 0 0 auto;
+    height: 3px;
+    background-color: var(--color-accent);
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-style='marathon'] body::before {
+        transform-origin: left;
+        animation: marathon-line 500ms steps(12, end);
+    }
+
+    :root[data-style='marathon'] main h1 {
+        animation: marathon-reveal 400ms steps(8, end);
+    }
+}
+
+@keyframes marathon-line {
+    from { transform: scaleX(0); }
+}
+
+@keyframes marathon-reveal {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0); }
+}

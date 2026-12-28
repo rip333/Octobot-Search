@@ -5,6 +5,7 @@ import CardPacks from "@/components/card-packs/CardPacks";
 import UnofficialCardSets from "@/components/card-sets/UnofficialCardSets";
 import Classifications from "@/components/classifications/Classifications";
 import CardTypes from '@/components/card-types/CardTypes';
+import FindField from '@/components/find-field/FindField';
 import Loading from '@/components/loading/Loading';
 import { CardSet, UnofficialCardSet } from "@/models/CardSet";
 import { CardPack } from "@/models/CardPack";
@@ -40,7 +41,7 @@ const UnavailableNotice: React.FC<{ label: string }> = ({ label }) => (
     </p>
 );
 
-/** Links down the page to each pill group, so packs are as close as heroes. */
+/** Links down the page to each pill group. Screen readers always have them; they show only while the keyboard is on one. */
 const JumpLinks: React.FC<{ groups: string[] }> = ({ groups }) => (
     <nav aria-label="Jump to group" className={styles.jump}>
         <ul>
@@ -154,21 +155,13 @@ const Browse: React.FC<BrowseProps> = ({
                     </button>
                 </div>
             </div>
-            <div className={styles.find}>
-                <label htmlFor="find-collection">Find a set or pack</label>
-                <input
-                    id="find-collection"
-                    type="search"
-                    autoComplete="off"
-                    maxLength={60}
-                    value={findText}
-                    onChange={event => setFindText(event.target.value)}
-                />
-                <p role="status">
-                    {findText.trim() !== '' && !isLoadingUnofficial
-                        && (matchCount === 0 ? 'Nothing matches' : `${matchCount} ${matchCount === 1 ? 'match' : 'matches'}`)}
-                </p>
-            </div>
+            <FindField
+                id="find-collection"
+                label="Find a set or pack"
+                value={findText}
+                onChange={setFindText}
+                matchCount={isLoadingUnofficial ? null : matchCount}
+            />
             {groups.length > 0 && <JumpLinks groups={groups} />}
 
             {isUnofficial ? (

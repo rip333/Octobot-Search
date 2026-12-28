@@ -93,6 +93,40 @@ describe('saved decks', () => {
   });
 });
 
+describe('a shared deck link', () => {
+  const link = { hero: 'jubilee', cards: '01088x2' };
+  const save = () => localStorage.setItem(LIBRARY_KEY, JSON.stringify(
+    libraryWith({ ...EMPTY_DRAFT, deck: chooseHero(EMPTY_DECK, 'wolverine') }, 1, 'a')));
+
+  it('opens at once when there is no deck to lose', () => {
+    const settled = vi.fn();
+    render(<Deckbuilder link={link} onLinkSettled={settled} />);
+    expect(stored()).toMatchObject({ heroId: 'jubilee', cards: { '01088': 2 } });
+    expect(settled).toHaveBeenCalled();
+  });
+
+  it('never replaces a saved deck without asking, and undo brings that deck back', () => {
+    save();
+    const settled = vi.fn();
+    render(<Deckbuilder link={link} onLinkSettled={settled} />);
+    expect(stored().heroId).toBe('wolverine');
+    expect(settled).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open shared deck' }));
+    expect(stored().heroId).toBe('jubilee');
+    expect(settled).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(stored().heroId).toBe('wolverine');
+  });
+
+  it('keeps the saved deck when asked to', () => {
+    save();
+    render(<Deckbuilder link={link} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep my deck' }));
+    expect(stored().heroId).toBe('wolverine');
+    expect(screen.queryByRole('group', { name: 'Shared deck' })).toBeNull();
+  });
+});
+
 describe('the wide layout', () => {
   it('never draws the whole catalog while the list waits to be measured', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -239,11 +273,53 @@ describe('clearing the deck', () => {
   });
 });
 
+describe('the deck as card images', () => {
+  const layers = (id: string) => row(id).querySelectorAll('img').length;
+
+  it('stacks one image per copy, adds on click up to the limit, and removes on right-click or with the button', () => {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(libraryWith(
+      { ...EMPTY_DRAFT, deck: { ...chooseHero(EMPTY_DECK, 'wolverine'), cards: { '01088': 1, '01087': 2 } } }, 1, 'a')));
+    render(<Deckbuilder />);
+    const haymaker = () => row('deck:01087').querySelector('button')!;
+    expect(layers('deck:01088')).toBe(1);
+    expect(layers('deck:01087')).toBe(2);
+    fireEvent.click(haymaker());
+    fireEvent.click(haymaker());
+    expect(stored().cards['01087']).toBe(3);
+    expect(layers('deck:01087')).toBe(3);
+    expect(fireEvent.contextMenu(haymaker())).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove one Haymaker' }));
+    expect(layers('deck:01087')).toBe(1);
+    fireEvent.contextMenu(haymaker());
+    expect(row('deck:01087')).toBeNull();
+    expect(stored().cards).toEqual({ '01088': 1 });
+  });
+
+  it('never lowers a count over the limit on a click, and shows it is over', () => {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(libraryWith(
+      { ...EMPTY_DRAFT, deck: { ...chooseHero(EMPTY_DECK, 'wolverine'), cards: { '01084': 3 } } }, 1, 'a')));
+    render(<Deckbuilder />);
+    fireEvent.click(row('deck:01084').querySelector('button')!);
+    expect(stored().cards).toEqual({ '01084': 3 });
+    expect(within(row('deck:01084')).getByText('3/1')).toBeTruthy();
+  });
+
+  it('shows the identity, kit, nemesis set and obligation beside the chosen cards, none of them editable', () => {
+    render(<Deckbuilder />);
+    choose('Peter Parker');
+    const hero = screen.getByRole('group', { name: 'Hero cards' });
+    for (const id of ['01001A', '01001B', '01003', '01167', '01165']) expect(hero.contains(row(`kit:${id}`)), id).toBe(true);
+    expect(layers('kit:01005')).toBe(3);
+    expect(within(hero).queryByRole('button', { name: /^(Add|Remove)/ })).toBeNull();
+    fireEvent.click(within(hero).getByRole('button', { name: /Nemesis set/ }));
+    expect(row('kit:01167')).toBeNull();
+  });
+});
+
 describe('a hero kit', () => {
   it('never becomes player cards after a hero change, in the deck, the export or Play', () => {
     render(<Deckbuilder />);
     choose('Peter Parker');
-    show(/^Hero kit/);
     fireEvent.click(row('kit:01003').querySelector('button')!);
     expect(document.querySelector('[data-hover-card="01003"]')).toBeTruthy();
     choose('Logan');
@@ -259,7 +335,6 @@ describe('a hero kit', () => {
     render(<Deckbuilder />);
     choose('Peter Parker');
     choose('Logan');
-    show(/^Hero kit/);
     const [first] = heroById('wolverine')!.kit;
     fireEvent.click(row(`kit:${first.id}`).querySelector('button')!);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));

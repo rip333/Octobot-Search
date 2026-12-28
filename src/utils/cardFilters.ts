@@ -1,4 +1,5 @@
 import { Card } from '@/models/Card';
+import { compareCardIds, compareRelease } from './releaseOrder';
 import { CardRelevance, compareRelevance, createRelevanceScorer } from './searchRelevance';
 
 /**
@@ -10,9 +11,12 @@ import { CardRelevance, compareRelevance, createRelevanceScorer } from './search
  * - A card missing the stat being sorted on always sorts last, in either direction.
  */
 
-const CARD_SORT_KEYS = ['relevance', 'id', 'name', 'cost', 'attack', 'thwart', 'health', 'resource'] as const;
+const CARD_SORT_KEYS = ['relevance', 'id', 'newest', 'name', 'cost', 'attack', 'thwart', 'health', 'resource'] as const;
 
-/** `relevance` applies only where there is search text; see `filterAndSortCards`. */
+/**
+ * `relevance` applies only where there is search text; see `filterAndSortCards`.
+ * `id` is release order, oldest first; the name is kept for links already shared.
+ */
 export type CardSortKey = (typeof CARD_SORT_KEYS)[number];
 
 export const isCardSortKey = (value: string): value is CardSortKey =>
@@ -69,17 +73,6 @@ const compareNullableNumbers = (
   return direction === 'asc' ? a - b : b - a;
 };
 
-const CARD_ID_PATTERN = /^(\d+)([A-Za-z]?)$/;
-
-const compareCardIds = (a: string, b: string): number => {
-  const matchA = a.match(CARD_ID_PATTERN);
-  const matchB = b.match(CARD_ID_PATTERN);
-  if (!matchA || !matchB) return a.localeCompare(b);
-
-  const numericDifference = Number.parseInt(matchA[1], 10) - Number.parseInt(matchB[1], 10);
-  return numericDifference !== 0 ? numericDifference : matchA[2].localeCompare(matchB[2]);
-};
-
 const compareBySortKey = (a: Card, b: Card, sortBy: Exclude<CardSortKey, 'relevance'>): number => {
   switch (sortBy) {
     case 'name':
@@ -95,7 +88,9 @@ const compareBySortKey = (a: Card, b: Card, sortBy: Exclude<CardSortKey, 'releva
     case 'resource':
       return compareNullableNumbers(resourceRank(a.Resource), resourceRank(b.Resource), 'asc');
     case 'id':
-      return compareCardIds(a.Id, b.Id);
+      return compareRelease(a.Id, b.Id, 'oldest');
+    case 'newest':
+      return compareRelease(a.Id, b.Id, 'newest');
   }
 };
 

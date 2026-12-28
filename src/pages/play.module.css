@@ -10,12 +10,14 @@
 .bar nav { flex-wrap: nowrap; gap: 16px; white-space: nowrap; }
 .bar nav a { padding-block: 2px; }
 
-.page footer { flex: none; padding: 0 12px 6px; font-size: 0.75rem; }
+.page footer { flex: none; padding: 0 12px 6px; font-size: 0.75rem; --footer-art: none; }
+.page footer > div { margin: 0; }
+.page footer button { min-height: 26px; padding: 2px 10px; font-size: inherit; }
 .page footer ul { max-width: none; padding: 0; border: 0; gap: 0 16px; }
 
 /* Wide enough for the footer links to share the bar. */
 @media (min-width: 1160px) {
-  .page footer { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 40px; padding: 0 12px; }
+  .page footer { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; }
 }
 
 @media (max-width: 640px) {

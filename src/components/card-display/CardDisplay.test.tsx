@@ -39,19 +39,21 @@ const printingButtons = () => {
   return group ? within(group).getAllByRole('button') : [];
 };
 
+const packNumber = () => screen.queryByText('Pack number')?.nextElementSibling?.textContent ?? undefined;
+
 describe('CardDisplay printings', () => {
   it('renders a card with zero printings without throwing', () => {
     render(<CardDisplay card={makeCard()} />);
 
     expect(screen.getByRole('heading', { name: /Safe Card/ })).toBeDefined();
-    expect(screen.queryByText(/Pack Number:/)).toBeNull();
+    expect(packNumber()).toBeUndefined();
     expect(printingButtons()).toHaveLength(0);
   });
 
   it('renders a single printing without offering a printing switcher', () => {
     render(<CardDisplay card={makeCard({ Printings: [makePrinting({ PackNumber: '7' })] })} />);
 
-    expect(screen.getByText('Pack Number: 7')).toBeDefined();
+    expect(packNumber()).toBe('7');
     expect(printingButtons()).toHaveLength(0);
   });
 
@@ -60,7 +62,7 @@ describe('CardDisplay printings', () => {
       Printings: [makePrinting({ ArtificialId: 'fallback-art', PackNumber: '7', UniqueArt: false })],
     })} />);
 
-    expect(screen.getByText('Pack Number: 7')).toBeDefined();
+    expect(packNumber()).toBe('7');
   });
 
   it('prefers unique-art printings when both kinds are present', () => {
@@ -71,7 +73,7 @@ describe('CardDisplay printings', () => {
       ],
     })} />);
 
-    expect(screen.getByText('Pack Number: 5')).toBeDefined();
+    expect(packNumber()).toBe('5');
     expect(printingButtons()).toHaveLength(0);
   });
 
@@ -84,9 +86,9 @@ describe('CardDisplay printings', () => {
       ],
     })} />);
 
-    expect(screen.getByText('Pack Number: 1')).toBeDefined();
+    expect(packNumber()).toBe('1');
     await user.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.getByText('Pack Number: 2')).toBeDefined();
+    expect(packNumber()).toBe('2');
   });
 
   it('clamps back to the first printing when the card changes under a selection', async () => {
@@ -101,7 +103,7 @@ describe('CardDisplay printings', () => {
     const { rerender } = render(<CardDisplay card={manyPrintings} />);
 
     await user.click(screen.getByRole('button', { name: '3' }));
-    expect(screen.getByText('Pack Number: 3')).toBeDefined();
+    expect(packNumber()).toBe('3');
 
     rerender(<CardDisplay card={makeCard({
       Id: 'card-2',
@@ -109,7 +111,7 @@ describe('CardDisplay printings', () => {
       Printings: [makePrinting({ ArtificialId: 'z', PackNumber: '11' })],
     })} />);
 
-    expect(screen.getByText('Pack Number: 11')).toBeDefined();
+    expect(packNumber()).toBe('11');
   });
 
   it('labels printings that report no pack number', () => {
@@ -125,18 +127,18 @@ describe('CardDisplay printings', () => {
 });
 
 describe('CardDisplay rules text', () => {
-  const rulesText = () => screen.getByText(/^Rules:/).textContent ?? '';
+  const rulesText = () => screen.getByRole('heading', { name: 'Rules' }).nextElementSibling?.textContent;
 
   it('preserves leading and trailing single characters around icons', () => {
     render(<CardDisplay card={makeCard({ Rules: 'A{d}B' })} />);
 
-    expect(rulesText()).toBe('Rules: AdB');
+    expect(rulesText()).toBe('AdB');
   });
 
   it('leaves malformed and multi-character braces as plain text', () => {
     render(<CardDisplay card={makeCard({ Rules: 'Pay {mental} then {d} then {' })} />);
 
-    expect(rulesText()).toBe('Rules: Pay {mental} then d then {');
+    expect(rulesText()).toBe('Pay {mental} then d then {');
   });
 
   it('styles only the single-character icon tokens', () => {
@@ -150,6 +152,6 @@ describe('CardDisplay rules text', () => {
   it('renders rules that are entirely plain text', () => {
     render(<CardDisplay card={makeCard({ Rules: 'No icons here.' })} />);
 
-    expect(rulesText()).toBe('Rules: No icons here.');
+    expect(rulesText()).toBe('No icons here.');
   });
 });

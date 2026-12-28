@@ -6,7 +6,6 @@ import Footer from "@/components/footer/Footer";
 import PageMeta from '@/components/page-meta/PageMeta';
 import Browse from '@/components/browse/Browse';
 import SearchBar from '@/components/search-bar/SearchBar';
-import RecentCards from '@/components/recent-cards/RecentCards';
 import ToolNav from '@/components/tool-nav/ToolNav';
 import sharedStyles from '@/styles/Shared.module.css';
 import { rememberOfficialLists } from '@/utils/catalogStore';
@@ -50,7 +49,6 @@ const Home: React.FC<HomeProps> = ({ sets, packs, setsUnavailable, packsUnavaila
         </div>
       </div>
       <main className={sharedStyles.page}>
-        <RecentCards />
         <Browse
           isUnofficial={isUnofficial}
           sets={sets}

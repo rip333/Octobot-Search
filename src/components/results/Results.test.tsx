@@ -41,6 +41,22 @@ describe('result list URL state', () => {
   });
 });
 
+describe('release order', () => {
+  const RELEASES = ['10002', '02001', '10001'].map(Id => ({ ...CARDS[0], Id, Name: Id }));
+
+  it.each([
+    ['a collection', undefined],
+    ['a search', 'alpha'],
+  ])('sorts %s by newest or oldest release', async (_, searchText) => {
+    const user = userEvent.setup();
+    render(<Results results={RELEASES} detailsEnabled searchText={searchText} />);
+    await user.selectOptions(screen.getByLabelText(/sort/i), 'Newest release');
+    expect(linkNames()).toEqual(['10001', '10002', '02001']);
+    await user.selectOptions(screen.getByLabelText(/sort/i), 'Oldest release');
+    expect(linkNames()).toEqual(['02001', '10001', '10002']);
+  });
+});
+
 describe('search-only behavior', () => {
   it('defaults to relevance and explains matches without renaming links', () => {
     resetFakeRouter('/search', { query: 'web' });

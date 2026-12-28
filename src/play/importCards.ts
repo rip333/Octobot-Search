@@ -1,6 +1,7 @@
 import type { MarvelCdbDeck, MarvelCdbDeckKind } from '@/api/marvelcdb';
 import { BrowseFilter, isCerebroCardId, parseBrowseRoute } from '@/api/routeParams';
 import { Deck, deckEntries } from '@/deck/deck';
+import { readDeckLink } from '@/deck/deckLink';
 import { Card } from '@/models/Card';
 import { CatalogCard, HEROES, catalogCard, copiesOfPrinting, foldOutOf, heroById, sidesAreOneCard, startsAside } from '@/utils/cardCatalog';
 import { cardImageSource, officialImageSource } from '@/utils/cardImage';
@@ -19,8 +20,8 @@ export type ImportLink =
   | { kind: 'card'; id: string }
   | { kind: 'collection'; filter: BrowseFilter; type: string; query: RouteQuery }
   | { kind: 'search'; text: string; query: RouteQuery }
-  /** The deck the deckbuilder is holding. */
-  | { kind: 'deck' }
+  /** The deck in the link, or the one the deckbuilder is holding. */
+  | { kind: 'deck'; deck?: Deck }
   | ({ kind: 'encounter' } & EncounterSets)
   | { kind: 'marvelcdb'; list: MarvelCdbDeckKind; id: string };
 
@@ -52,7 +53,12 @@ export const parseImportLink = (text: string): ImportLink | 'unknown' | null => 
         ? { kind: 'marvelcdb', list, id } : 'unknown';
     }
 
-    if (page === 'deckbuilder' && parts.length === 1) return { kind: 'deck' };
+    if (page === 'deckbuilder' && parts.length === 1) {
+      if (query.hero === undefined && query.cards === undefined) return { kind: 'deck' };
+      // A shared deck this site cannot read must never turn into the player's own deck.
+      const linked = readDeckLink(query);
+      return linked ? { kind: 'deck', deck: linked.deck } : 'unknown';
+    }
     if (page === 'encounter' && parts.length === 1) {
       const encounter = readEncounter(query);
       if (encounter) return { kind: 'encounter', ...encounter };

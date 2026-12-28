@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CatalogCard, catalogCard } from '@/utils/cardCatalog';
 import { EMPTY_DECK, chooseHero } from './deck';
 import {
-  Draft, EMPTY_DRAFT, addTag, allTags, parseDraft, record, redo, removeTag, setDeckCopies, startHistory, undo,
+  Draft, EMPTY_DRAFT, addTag, parseDraft, record, redo, removeTag, setDeckCopies, startHistory, undo,
 } from './draft';
 
 const card = (id: string) => catalogCard(id) as CatalogCard;
@@ -31,7 +31,6 @@ describe('tags', () => {
     draft = addTag(draft, '01087', 'core');
     draft = addTag(draft, '01084', 'draw');
     expect(draft.tags['01087']).toEqual(['core', 'ramp']);
-    expect(allTags(draft)).toEqual(['core', 'draw', 'ramp']);
     draft = removeTag(removeTag(draft, '01087', 'core'), '01087', 'ramp');
     expect(draft.tags['01087']).toBeUndefined();
     expect(addTag(EMPTY_DRAFT, '01087', '   ')).toBe(EMPTY_DRAFT);

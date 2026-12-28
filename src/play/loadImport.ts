@@ -5,7 +5,7 @@ import { requestJson } from '@/api/http';
 import { fetchMarvelCdbDeck } from '@/api/marvelcdb';
 import { isRecord } from '@/api/parse';
 import { UpstreamResult, isUpstreamFailure } from '@/api/result';
-import { loadDeck } from '@/deck/storage';
+import { loadActiveDeck } from '@/deck/library';
 import { Card } from '@/models/Card';
 import type { MerlinSetResponse } from '@/pages/api/browse/merlin/[pack]';
 import { searchCards } from '@/searchCards';
@@ -67,7 +67,7 @@ export const loadMarvelCdbDeck = async (
 export const loadImport = async (link: Exclude<ImportLink, { kind: 'marvelcdb' }>, signal: AbortSignal): Promise<ImportPayload> => {
   switch (link.kind) {
     case 'deck': {
-      const deck = loadDeck();
+      const deck = link.deck ?? loadActiveDeck();
       if (!deck.heroId && Object.keys(deck.cards).length === 0) {
         throw new ImportError('The deckbuilder has no deck in this browser.');
       }

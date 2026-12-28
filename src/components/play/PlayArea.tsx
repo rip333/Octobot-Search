@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { readStored, writeStored } from '@/utils/browserStorage';
 import {
-  Action, CARD_HEIGHT, CARD_WIDTH, COUNTER_TYPES, Counter, Destination, HEALTH, Rotation, STACK_DISTANCE, Stack, Table, canTakeTop, cardBack,
-  cardsInPlay, counterKind, counterPosition, historyReducer, isArtTurned, nextStackId, openCounterSpot, parseTable, shuffledPile, stackById,
-  stackSize, startHistory, startingValue, topCard, turned, visibleSide,
+  Action, CARD_HEIGHT, CARD_WIDTH, Counter, Destination, Rotation, STACK_DISTANCE, Stack, Table, canTakeTop, cardBack, cardsInPlay,
+  counterKind, counterPosition, historyReducer, nextStackId, openCounterSpot, parseTable, shuffledPile, stackById, startHistory,
+  startingValue, topCard, topFirst, turned, visibleSide,
 } from '@/play/table';
-import ActionMenu, { MenuTarget, ownerLabel } from './ActionMenu';
+import { HeldKey, TableKey, isHeldKey, tableKey } from '@/play/tableKeys';
+import ActionMenu, { MenuTarget } from './ActionMenu';
 import AddCards from './AddCards';
 import CardView from './CardView';
 import ControlsHelp from './ControlsHelp';
@@ -13,7 +14,10 @@ import CounterPalette from './CounterPalette';
 import CounterToken from './CounterToken';
 import HandTray from './HandTray';
 import PileDialog from './PileDialog';
+import TableCounter from './TableCounter';
+import TableStack from './TableStack';
 import { useFullScreen } from './useFullScreen';
+import { useShuffles } from './useShuffles';
 import { Point, View, useTableView } from './useTableView';
 import sharedStyles from '@/styles/Shared.module.css';
 import styles from './PlayArea.module.css';
@@ -25,13 +29,6 @@ const DRAG_THRESHOLD = { mouse: 5, touch: 10 };
 const LONG_PRESS_MS = 500;
 /** Holding a pile this long picks up all of it; dragging sooner takes its top card. */
 const LIFT_MS = 1000;
-/** The riffle: each card's flight, and how far apart they set off. */
-const RIFFLE = { cards: 6, flight: 480, stagger: 45 };
-const RIFFLE_MS = RIFFLE.flight + RIFFLE.stagger * (RIFFLE.cards - 1);
-/** How long the still label stays, where motion is unwelcome. */
-const SHUFFLED_LABEL_MS = 1500;
-/** How far an arrow key moves the chosen cards. */
-const NUDGE = 20;
 
 type Drag = { start: Point; now: Point } & (
   /**
@@ -46,7 +43,8 @@ type Drag = { start: Point; now: Point } & (
   | { kind: 'box' }
 );
 
-interface Shuffle { stackId: string; run: number; still: boolean; times: number }
+/** `card` is set when it holds cards, so keys can act on them. */
+interface Press { start: Point; begin: () => Drag; card?: boolean; timer?: number; pile?: { id: string; since: number; lifted: boolean } }
 
 const loadTable = (): { table: Table | null; unreadable: boolean } => {
   const stored = readStored(TABLE_KEY);
@@ -61,7 +59,6 @@ const hasChanged = (drag: Extract<Drag, { kind: 'stacks' }>): boolean => drag.ta
 const TYPING_MS = 1500;
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-const topFirst = (stack: Stack) => [...stack.cards].reverse().map(card => card.id);
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.closest('input, textarea, select, dialog, [role="dialog"]') !== null;
 
@@ -72,15 +69,6 @@ const MARKER_ATTRIBUTE: Record<Marker, string> = {
 /** The ID an element or its nearest marked ancestor carries, such as the stack it belongs to. */
 const markedId = (target: EventTarget | null | undefined, marker: Marker): string | undefined =>
   (target instanceof Element ? target.closest<HTMLElement>(`[${MARKER_ATTRIBUTE[marker]}]`)?.dataset[marker] : undefined);
-
-const describeStack = (table: Table, stack: Stack): string => {
-  const side = visibleSide(table, topCard(stack));
-  const name = side ? `${side.name}${topCard(stack).open ? ', opened' : ''}` : `Face-down ${cardBack(table, topCard(stack))} card`;
-  const size = `${stack.cards.length} ${stack.cards.length === 1 ? 'card' : 'cards'}`;
-  // Starts with the words on the pile's badge, so speaking what is visible finds it.
-  if (stack.role) return `${ownerLabel(stack.role.owner)} ${stack.role.kind} ${size}, ${name}`;
-  return stack.cards.length > 1 ? `${name}, ${size}` : name;
-};
 
 /** Loaded only in the browser, so the saved table can be read before the first render. */
 const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => {
@@ -99,8 +87,8 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   const fullScreen = useFullScreen(root);
   /** What the pointer is over, for keyboard shortcuts. Never rendered. */
   const hovered = useRef<{ stackId?: string; cardId?: string; counterId?: string }>({});
-  /** The press in progress, before it has moved far enough to be a drag. `card` is set when it holds cards, so keys can act on them. */
-  const press = useRef<{ start: Point; begin: () => Drag; card?: boolean; timer?: number; pile?: { id: string; since: number; lifted: boolean } } | null>(null);
+  /** The press in progress, before it has moved far enough to be a drag. */
+  const press = useRef<Press | null>(null);
   /** The number being typed on a health tracker, so a second digit joins the first. */
   const typed = useRef({ counterId: '', text: '', at: 0 });
   /** The pile held long enough to move whole, shown before it moves. */
@@ -109,24 +97,9 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   /** Set when a held finger has done its work, as the browser may report the same hold as a right-click. */
   const heldPress = useRef(false);
 
-  /** Piles showing that they were just shuffled. Only a picture: never saved, and not part of undo. */
-  const [shuffles, setShuffles] = useState<Shuffle[]>([]);
-  /** Numbers each shuffle, so every one is drawn and announced anew. */
-  const runs = useRef(0);
-  const [lastRun, setLastRun] = useState(0);
+  const { shuffles, lastRun, showShuffle, stopShuffles } = useShuffles();
   /** `currentTable` gives the table as of the last render, for callbacks and for saving on the way out. */
   const { surface, currentTable, view, setView, zoomAt, toTable, viewCenter, release: releaseView, requestFit } = useTableView(table);
-
-  const showShuffle = useCallback((stackId: string) => {
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const run = (runs.current += 1);
-    setLastRun(run);
-    setShuffles(current => [
-      ...current.filter(other => other.stackId !== stackId),
-      { stackId, run, still, times: (current.find(other => other.stackId === stackId)?.times ?? 0) + 1 },
-    ]);
-    window.setTimeout(() => setShuffles(current => current.filter(other => other.run !== run)), still ? SHUFFLED_LABEL_MS : RIFFLE_MS);
-  }, []);
 
   const act = useCallback((action: Action, sameStep = false) => {
     const shuffled = shuffledPile(currentTable(), action);
@@ -135,7 +108,7 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
   }, [currentTable, showShuffle]);
   /** A shuffle still playing would look like the undo or redo shuffled. */
   const step = (type: 'undo' | 'redo') => {
-    setShuffles([]);
+    stopShuffles();
     dispatch({ type });
   };
   const present = new Set(table.stacks.map(({ id }) => id));
@@ -471,7 +444,6 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
 
   /** Delete: a counter goes away, cards go to the trash. What was pointed at last comes first, then what the other keys act on. */
   const onDelete = (event: KeyboardEvent, stackIds: string[]) => {
-    event.preventDefault();
     if (event.repeat) return;
     const { counterId, cardId, stackId } = hovered.current;
     const toTrash = (cardIds: string[]) => { if (cardIds.length > 0) act({ type: 'moveCards', cardIds, to: { kind: 'trash' } }); };
@@ -499,108 +471,113 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
     return { x: start.x - (x - after.x) * view.zoom, y: start.y - (y - after.y) * view.zoom };
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') fullScreen.onEscape();
-    const heldKey = event.ctrlKey || event.metaKey || event.altKey ? '' : event.key.toLowerCase();
-    const isDelete = heldKey === 'delete' || heldKey === 'backspace';
-    const actsOnHeld = isDelete || ['f', 'q', 'e'].includes(heldKey);
-    // Cards grabbed but not yet moved: the key starts the drag, so it acts on a pile's top card and not the pile.
-    const grabbed = actsOnHeld && press.current?.card ? press.current : null;
-    if (drag || grabbed) {
-      if (!actsOnHeld) return;
-      event.preventDefault();
-      if (event.repeat) return;
-      if (grabbed) {
-        cancelPress();
-        suppressClick.current = true;
-      }
-      const moving = grabbed ? grabbed.begin() : drag;
-      const by = heldKey === 'q' ? -90 : 90;
-      if (isDelete) {
-        if (moving?.kind !== 'stacks' && moving?.kind !== 'hand') return;
-        const held = moving.kind === 'hand' ? [moving.cardId] : table.stacks.filter(({ id }) => moving.ids.includes(id)).flatMap(topFirst);
-        // A card just taken is not in this render's table yet: it is the top one of its pile.
-        const pile = stackById(table, grabbed?.pile?.id);
-        act({ type: 'moveCards', cardIds: held.length > 0 || !pile ? held : [topCard(pile).id], to: { kind: 'trash' } },
-          moving.kind === 'stacks' && hasChanged(moving));
-        setDrag(null);
-        // Gone, so another press does nothing until the pointer finds something else.
-        hovered.current = moving.kind === 'hand' ? { cardId: moving.cardId } : { stackId: moving.ids[0] };
-      } else if (moving?.kind === 'hand') {
-        setDrag(heldKey === 'f' ? { ...moving, faceUp: !moving.faceUp } : { ...moving, rotation: turned(moving.rotation, by) });
-      } else if (moving?.kind === 'stacks' && heldKey === 'f') {
-        act({ type: 'flip', stackIds: moving.ids }, hasChanged(moving));
-        setDrag({ ...moving, flipped: true });
-      } else if (moving?.kind === 'stacks') {
-        act({ type: 'rotate', stackIds: moving.ids, by }, hasChanged(moving));
-        // A card just taken is not in this render's table yet, but lies where its pile does.
-        const stack = moving.ids.length === 1
-          ? stackById(table, moving.ids[0]) ?? stackById(table, grabbed?.pile?.id) : undefined;
-        setDrag({ ...moving, turned: true, start: stack ? pivot(moving, stack, by) : moving.start });
-      }
-      return;
+  /** A key for cards being dragged, or `grabbed` but not yet moved: then it starts the drag, so it acts on a pile's top card and not the pile. */
+  const onHeldKey = (event: KeyboardEvent, key: HeldKey, grabbed: Press | null) => {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (grabbed) {
+      cancelPress();
+      suppressClick.current = true;
     }
-    if (isTyping(event.target)) return;
+    const moving = grabbed ? grabbed.begin() : drag;
+    if (moving?.kind !== 'stacks' && moving?.kind !== 'hand') return;
+
+    if (key.kind === 'delete') {
+      const held = moving.kind === 'hand' ? [moving.cardId] : table.stacks.filter(({ id }) => moving.ids.includes(id)).flatMap(topFirst);
+      // A card just taken is not in this render's table yet: it is the top one of its pile.
+      const pile = stackById(table, grabbed?.pile?.id);
+      act({ type: 'moveCards', cardIds: held.length > 0 || !pile ? held : [topCard(pile).id], to: { kind: 'trash' } },
+        moving.kind === 'stacks' && hasChanged(moving));
+      setDrag(null);
+      // Gone, so another press does nothing until the pointer finds something else.
+      hovered.current = moving.kind === 'hand' ? { cardId: moving.cardId } : { stackId: moving.ids[0] };
+    } else if (moving.kind === 'hand') {
+      setDrag(key.kind === 'flip' ? { ...moving, faceUp: !moving.faceUp } : { ...moving, rotation: turned(moving.rotation, key.by) });
+    } else if (key.kind === 'flip') {
+      act({ type: 'flip', stackIds: moving.ids }, hasChanged(moving));
+      setDrag({ ...moving, flipped: true });
+    } else {
+      act({ type: 'rotate', stackIds: moving.ids, by: key.by }, hasChanged(moving));
+      // A card just taken is not in this render's table yet, but lies where its pile does.
+      const stack = moving.ids.length === 1
+        ? stackById(table, moving.ids[0]) ?? stackById(table, grabbed?.pile?.id) : undefined;
+      setDrag({ ...moving, turned: true, start: stack ? pivot(moving, stack, key.by) : moving.start });
+    }
+  };
+
+  /** A key with nothing held. Returns whether it did anything, or else the browser may have it. */
+  const onTableKey = (event: KeyboardEvent, key: TableKey): boolean => {
     const focused = markedId(event.target, 'stack');
     const over = hovered.current.stackId && present.has(hovered.current.stackId) ? hovered.current.stackId : undefined;
     const pointed = focused ?? over;
     const targets = pointed && !selection.includes(pointed) ? [pointed] : selection;
-    const key = event.key.toLowerCase();
-    const handled = () => event.preventDefault();
 
-    if (event.ctrlKey || event.metaKey) {
-      if (key === 'z') { handled(); step(event.shiftKey ? 'redo' : 'undo'); }
-      if (key === 'y') { handled(); step('redo'); }
-      return;
+    switch (key.kind) {
+      case 'undo': case 'redo':
+        step(key.kind);
+        return true;
+      case 'enlarge': {
+        const stack = stackById(table, pointed);
+        const counterId = markedId(event.target, 'counter') || hovered.current.counterId;
+        if (table.counters.some(counter => counter.id === counterId && counterKind(counter) === 'status')) setEnlarged(counterId as string);
+        else setEnlarged(hovered.current.cardId ?? (stack ? topCard(stack).id : null));
+        return true;
+      }
+      case 'number': {
+        const health = key.typed === null ? undefined : healthToType(event);
+        if (health && key.typed !== null) {
+          if (!event.repeat) typeHealth(health, key.typed);
+          return true;
+        }
+        if (key.count === null) return false;
+        if (!event.repeat) drawFrom(pointed ?? (selection.length === 1 ? selection[0] : undefined), key.count);
+        return true;
+      }
+      case 'switchHand':
+        dispatch({ type: 'switchHand', hand: key.hand });
+        return true;
+      case 'delete':
+        onDelete(event, targets);
+        return true;
+      case 'deselect':
+        setSelected([]);
+        setEnlarged(null);
+        return false;
+      case 'flip':
+        if (targets.length === 0) return false;
+        act({ type: 'flip', stackIds: targets });
+        return true;
+      case 'turn':
+        if (targets.length === 0) return false;
+        act({ type: 'rotate', stackIds: targets, by: key.by });
+        return true;
+      case 'nudge':
+        if (targets.length === 0) return false;
+        act({ type: 'drop', stackIds: targets, dx: key.dx, dy: key.dy });
+        return true;
+      case 'shuffle':
+        if (targets.length !== 1) return false;
+        act({ type: 'shuffle', stackId: targets[0], seed: randomSeed() });
+        return true;
+      case 'open': {
+        if (!focused) return false;
+        const bounds = (event.target as Element).getBoundingClientRect();
+        openStackMenu(focused, { x: bounds.left, y: bounds.top });
+        return true;
+      }
     }
-    if (event.key === 'Alt') {
-      handled();
-      const stack = stackById(table, pointed);
-      const counterId = markedId(event.target, 'counter') || hovered.current.counterId;
-      if (table.counters.some(counter => counter.id === counterId && counterKind(counter) === 'status')) setEnlarged(counterId as string);
-      else setEnlarged(hovered.current.cardId ?? (stack ? topCard(stack).id : null));
-      return;
-    }
-    if (event.altKey) return;
+  };
 
-    const health = !event.shiftKey && /^\d$/.test(event.key) ? healthToType(event) : undefined;
-    if (health) {
-      if (!event.repeat) typeHealth(health, event.key);
-      handled();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') fullScreen.onEscape();
+    const key = tableKey(event);
+    const grabbed = isHeldKey(key) && press.current?.card ? press.current : null;
+    if (drag || grabbed) {
+      if (isHeldKey(key)) onHeldKey(event, key, grabbed);
       return;
     }
-
-    const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
-    if (digit) {
-      if (event.shiftKey) dispatch({ type: 'switchHand', hand: Number(digit) - 1 });
-      else if (!event.repeat) drawFrom(pointed ?? (selection.length === 1 ? selection[0] : undefined), Number(digit));
-      handled();
-      return;
-    }
-    if (isDelete) {
-      onDelete(event, targets);
-      return;
-    }
-    if (key === 'escape') {
-      setSelected([]);
-      setEnlarged(null);
-      return;
-    }
-    if (targets.length === 0) return;
-
-    const arrows: Record<string, Point> = {
-      arrowleft: { x: -NUDGE, y: 0 }, arrowright: { x: NUDGE, y: 0 }, arrowup: { x: 0, y: -NUDGE }, arrowdown: { x: 0, y: NUDGE },
-    };
-    if (key === 'f') act({ type: 'flip', stackIds: targets });
-    else if (key === 'q') act({ type: 'rotate', stackIds: targets, by: -90 });
-    else if (key === 'e') act({ type: 'rotate', stackIds: targets, by: 90 });
-    else if (key === 'r' && targets.length === 1) act({ type: 'shuffle', stackId: targets[0], seed: randomSeed() });
-    else if (arrows[key]) act({ type: 'drop', stackIds: targets, dx: arrows[key].x, dy: arrows[key].y });
-    else if (key === 'enter' && focused) {
-      const bounds = (event.target as Element).getBoundingClientRect();
-      openStackMenu(focused, { x: bounds.left, y: bounds.top });
-    } else return;
-    handled();
+    if (!key || isTyping(event.target)) return;
+    if (onTableKey(event, key)) event.preventDefault();
   };
 
   const keyHandler = useRef(onKeyDown);
@@ -726,101 +703,34 @@ const PlayArea: React.FC<{ initialLink: string | null }> = ({ initialLink }) => 
         )}
         <div className={styles.world} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
           {inDomOrder.map(stack => {
-            const side = visibleSide(table, topCard(stack));
-            const { width, height } = stackSize(table, stack);
             const dragged = isDragged(stack.id);
             const shuffle = shuffles.find(({ stackId }) => stackId === stack.id);
-            const card = <CardView side={side} back={cardBack(table, topCard(stack))} turned={isArtTurned(table, stack)} />;
-            const x = stack.x + (dragged && offset ? offset.x : 0) - width / 2;
-            const y = stack.y + (dragged && offset ? offset.y : 0) - height / 2;
             return (
-              <div
+              <TableStack
                 key={stack.id}
-                className={styles.stack}
-                role="button"
-                tabIndex={0}
-                aria-haspopup="dialog"
-                aria-label={describeStack(table, stack)}
-                aria-pressed={selection.includes(stack.id)}
-                data-stack={stack.id}
-                data-pile={stack.cards.length > 1 || undefined}
-                data-dragged={dragged || undefined}
-                data-lifted={lifted === stack.id || undefined}
-                data-shuffling={(shuffle && !shuffle.still) || undefined}
-                style={{
-                  width, height, transform: `translate(${x}px, ${y}px) rotate(${stack.rotation}deg)`,
-                  zIndex: dragged || shuffle ? layers.size + 1 : layers.get(stack.id),
-                }}
-              >
-                {card}
-                {shuffle && !shuffle.still && (
-                  // Every card copies the one on top, so a shuffle shows nothing that was hidden.
-                  <span key={shuffle.run} className={styles.riffle} data-riffle="">
-                    {Array.from({ length: RIFFLE.cards }, (_, index) => (
-                      <span
-                        key={index}
-                        data-half={index % 2 ? 'right' : 'left'}
-                        style={{ animationDuration: `${RIFFLE.flight}ms`, animationDelay: `${index * RIFFLE.stagger}ms` }}
-                      >{card}</span>
-                    ))}
-                  </span>
-                )}
-                {shuffle?.still && (
-                  <span
-                    className={styles.shuffled}
-                    // Upright and full size however the pile is turned or zoomed.
-                    style={{ transform: `translate(-50%, -50%) rotate(${-stack.rotation}deg) scale(${1 / view.zoom})` }}
-                  >Shuffled{shuffle.times > 1 && ` ×${shuffle.times}`}</span>
-                )}
-                {(stack.cards.length > 1 || stack.role) && (
-                  <span className={styles.count} style={{ transform: `rotate(${-stack.rotation}deg)` }}>
-                    {stack.cards.length}
-                  </span>
-                )}
-              </div>
+                table={table}
+                stack={stack}
+                selected={selection.includes(stack.id)}
+                lifted={lifted === stack.id}
+                offset={dragged ? offset : null}
+                zIndex={dragged || shuffle ? layers.size + 1 : layers.get(stack.id) ?? 0}
+                zoom={view.zoom}
+                shuffle={shuffle}
+              />
             );
           })}
-          {table.counters.map(counter => {
-            const position = counterPosition(table, counter);
-            const moves = offset && ((drag?.kind === 'counter' && drag.id === counter.id) || isDragged(counter.stackId));
-            const kind = counterKind(counter);
-            const shared = {
-              className: styles.counter,
-              tabIndex: 0,
-              'aria-label': counter.label,
-              'data-counter': counter.id,
-              'data-kind': kind,
-              onKeyDown: (event: React.KeyboardEvent) => onCounterKey(event, counter.id),
-              'data-dragged': moves || undefined,
-              // A status card reaches past its own card, so tokens stay on top of it.
-              style: { zIndex: layers.size + (kind === 'status' ? 2 : 3), transform: `translate(${position.x + (moves ? offset.x : 0)}px, ${position.y + (moves ? offset.y : 0)}px) translate(-50%, -50%)` },
-            };
-            return counter.value === null ? (
-              <div
-                key={counter.id}
-                title={`${kind === 'status' ? 'Click to enlarge, drag' : 'Drag'} to move. Right-click, long-press or press Delete to remove`}
-                {...(kind === 'status' ? { role: 'button', onClick: () => setEnlarged(counter.id) } : { role: 'group' })}
-                {...shared}
-              >
-                <CounterToken {...counter} />
-                {kind === 'general' && <span className={styles.counterName}>{counter.label}</span>}
-              </div>
-            ) : (
-              <div
-                key={counter.id}
-                role="spinbutton"
-                aria-valuenow={counter.value}
-                aria-valuemin={0}
-                aria-valuemax={999}
-                title={`Click to raise, right-click to lower, ${kind === 'health' ? 'type a number to set it, ' : ''}drag to move`}
-                onClick={() => act({ type: 'changeCounter', counterId: counter.id, by: 1 })}
-                {...shared}
-              >
-                <CounterToken {...counter} />
-                {![...COUNTER_TYPES, HEALTH].includes(counter.label) && <span className={styles.counterName}>{counter.label}</span>}
-              </div>
-            );
-          })}
+          {table.counters.map(counter => (
+            <TableCounter
+              key={counter.id}
+              table={table}
+              counter={counter}
+              offset={(drag?.kind === 'counter' && drag.id === counter.id) || isDragged(counter.stackId) ? offset : null}
+              cardLayers={layers.size}
+              onKeyDown={event => onCounterKey(event, counter.id)}
+              onRaise={() => act({ type: 'changeCounter', counterId: counter.id, by: 1 })}
+              onEnlarge={() => setEnlarged(counter.id)}
+            />
+          ))}
         </div>
       </div>
 

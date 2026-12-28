@@ -1,4 +1,8 @@
 .profileContainer {
+    /* This page has a design of its own, whatever style the site is in. */
+    --font-heading: initial;
+    --heading-case: initial;
+    --footer-art: none;
     max-width: 1000px;
     margin: 0 auto;
     padding: 40px 20px;

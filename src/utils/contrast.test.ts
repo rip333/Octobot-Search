@@ -3,11 +3,12 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   AA_NORMAL_TEXT,
+  MARATHON_PALETTE,
   PALETTE,
-  UI_COLOR_PAIRS,
   blend,
   contrastRatio,
   parseHex,
+  uiColorPairs,
 } from './contrast';
 
 const readSource = (relativePath: string): string =>
@@ -32,17 +33,23 @@ describe('contrast maths', () => {
   });
 });
 
-describe('UI palette', () => {
-  it.each(UI_COLOR_PAIRS)('$name meets its contrast minimum', ({ foreground, background, minimum }) => {
+describe.each([
+  ['standard', PALETTE, '../globals.css'],
+  ['Marathon', MARATHON_PALETTE, '../marathon.css'],
+] as const)('%s palette', (_, palette, stylesheet) => {
+  it.each(uiColorPairs(palette))('$name meets its contrast minimum', ({ foreground, background, minimum }) => {
     expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(minimum);
   });
 
-  it('matches every color token declared in globals.css', () => {
+  it('matches every color token declared in its stylesheet', () => {
     const declared = Object.fromEntries(
-      Array.from(readSource('../globals.css').matchAll(/--color-([\w-]+):\s*([^;]+);/g), ([, name, value]) => [name, value]),
+      Array.from(readSource(stylesheet).matchAll(/--color-([\w-]+):\s*([^;]+);/g), ([, name, value]) => [name, value]),
     );
-    expect(declared).toEqual(PALETTE);
+    expect(declared).toEqual(palette);
   });
+});
+
+describe('stylesheets', () => {
 
   it('paints the page with the token the pairs are measured against', () => {
     expect(readSource('../globals.css')).toContain('background-color: var(--color-page);');

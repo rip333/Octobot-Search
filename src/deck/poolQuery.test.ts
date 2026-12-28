@@ -105,6 +105,14 @@ describe('pool sorting', () => {
     expect(hawkeyes.length).toBeGreaterThan(1);
   });
 
+  it('sorts by release in either direction, and a saved filter keeps it', () => {
+    const products = (sort: PoolFilter['sort']) => all('', { sort }).map(found => Number(found.id.slice(0, 2)));
+    expect(products('oldest')).toEqual([...products('oldest')].sort((a, b) => a - b));
+    expect(products('newest')).toEqual([...products('oldest')].reverse());
+    expect(products('newest')[0]).toBeGreaterThan(1);
+    expect(parseFilter({ ...NO_FILTER, sort: 'newest' })?.sort).toBe('newest');
+  });
+
   it('sorts by copies in the deck, most first', () => {
     const deck = setCopies(setCopies(EMPTY_DECK, card('01083'), 1), card('01087'), 3);
     expect(sortCards([card('01050'), card('01083'), card('01087')], 'copies', deck).map(found => found.id)).toEqual(['01087', '01083', '01050']);

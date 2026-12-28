@@ -7,6 +7,7 @@
  *   red   - "this does something": search, and the link under the pointer
  *
  * src/utils/contrast.ts mirrors the palette, and its test fails if they differ.
+ * src/marathon.css replaces these for the optional Villain style.
  */
 :root {
     --color-page: #001126;
@@ -26,6 +27,11 @@
     --color-on-field: #14202e;
     --color-field-hint: #566575;
     --color-focus: #ffffff;
+    --color-control-border: #6b7c93;
+    /* The play area: its table, and the edges of a pile of cards. */
+    --color-table: #0b1c33;
+    --color-pile-near: #51647f;
+    --color-pile-far: #33465f;
 
     --text-sm: 0.8125rem;
     --text-md: 0.9375rem;
@@ -44,8 +50,15 @@
     --pill-height: 32px;
     --pill-radius: 16px;
     --radius: 8px;
+    /* Multiplies every other interface corner. A style with square corners sets it to 0; cards keep theirs. */
+    --round: 1;
 
-    /* Three full-size 365px cards plus gaps, so text and card columns share both edges. */
+    /* How everything moves. Every rule that uses these sits behind prefers-reduced-motion. */
+    --move: 160ms;
+    --enter: 280ms;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    /* Text and card columns share both edges: four cards of 267px, or three at full size. */
     --page-width: 1143px;
     --page-gutter: 16px;
     /* The column that names a pill group, on the homepage and in the filter panel. */
@@ -99,7 +112,7 @@ button {
     border-radius: var(--pill-radius);
     background-color: var(--color-pill);
     color: var(--color-text);
-    font-family: inherit;
+    font-family: var(--font-label, inherit);
     font-size: var(--text-md);
     font-weight: 600;
     line-height: 1.3;
@@ -114,6 +127,8 @@ h1,
 h2,
 h3 {
     color: var(--color-text);
+    font-family: var(--font-heading, inherit);
+    text-transform: var(--heading-case, none);
     line-height: 1.25;
     text-wrap: balance;
 }
@@ -122,6 +137,18 @@ h3 {
 :focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
+}
+
+/* `:where` keeps these weaker than any component's own rule. */
+@media (prefers-reduced-motion: no-preference) {
+    :where(button, a, select) {
+        transition: background-color var(--move) var(--ease), border-color var(--move) var(--ease), scale var(--move) var(--ease);
+    }
+
+    /* A small press. Card images stay still, and so does the play area, where a change of size mid-tap can lose the tap. */
+    :where(button:not(:has(img)):active) {
+        scale: 0.96;
+    }
 }
 
 /* Local display fonts should not block first paint. */

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import { Check, X } from '@phosphor-icons/react';
 import browseStyles from '@/components/browse/Browse.module.css';
+import FindField from '@/components/find-field/FindField';
 import Loading from '@/components/loading/Loading';
 import PillGroup from '@/components/pill-group/PillGroup';
 import type { CardSet } from '@/models/CardSet';
@@ -167,20 +168,7 @@ const EncounterBuilder: React.FC = () => {
         </div>
       </section>
 
-      <div className={browseStyles.find}>
-        <label htmlFor="find-set">Find a set</label>
-        <input
-          id="find-set"
-          type="search"
-          autoComplete="off"
-          maxLength={60}
-          value={findText}
-          onChange={event => setFindText(event.target.value)}
-        />
-        <p role="status">
-          {findText.trim() !== '' && (matchCount === 0 ? 'Nothing matches' : `${matchCount} ${matchCount === 1 ? 'match' : 'matches'}`)}
-        </p>
-      </div>
+      <FindField id="find-set" label="Find a set" value={findText} onChange={setFindText} matchCount={matchCount} />
 
       <div className={styles.groups}>
         <PillGroup id="encounter-villain" title="Villains and scenarios" count={villains.length}>
