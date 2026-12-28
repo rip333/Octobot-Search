@@ -7,6 +7,8 @@
 .bar nav { align-self: center; }
 .bar header a { width: 126px; }
 .bar header a img { width: 150px; height: 36px; margin-left: -12px; }
+/* Clear of the lime line across the top, which would cover the wordmark's frame. */
+:root[data-style='marathon'] .bar header { translate: 0 1px; }
 .bar nav { flex-wrap: nowrap; gap: 16px; white-space: nowrap; }
 .bar nav a { padding-block: 2px; }
 

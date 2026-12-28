@@ -49,14 +49,55 @@ test('corners lock on to the card under the mouse, and only that one', async ({ 
   expect(await corners(1)).toBe('0');
 });
 
-test('the Villain logo moves only where motion is welcome', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Villain' }).click();
-  const logo = () => page.getByRole('link', { name: 'Octobot Search home' }).locator('img').evaluate(image => getComputedStyle(image).content);
-  expect(await logo()).toContain('villain-logo-animated.webp');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await logo()).toContain('villain-logo.webp');
-});
+for (const [path, still, moving] of [
+  ['/', 'villain-logo.webp', 'villain-logo-animated.webp'],
+  ['/encounter', 'villain-wordmark.webp', 'villain-wordmark-animated.webp'],
+] as const) {
+  test(`${still} moves under the mouse or the keyboard, only in Villain style and only where motion is welcome`, async ({ page }) => {
+    const fetched: string[] = [];
+    page.on('request', request => { if (request.url().includes('-animated')) fetched.push(request.url()); });
+    await page.goto(path);
+    const link = page.getByRole('link', { name: 'Octobot Search home' });
+    const picture = link.locator('img');
+    const style = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const drawnOver = () => link.evaluate(element => {
+      const { content, backgroundImage, animationName, width, height } = getComputedStyle(element, '::after');
+      return content === 'none' ? null : { backgroundImage, animationName, shape: parseFloat(width) / parseFloat(height) };
+    });
+
+    await style('Hero');
+    await link.hover();
+    expect(await drawnOver()).toBeNull();
+
+    await style('Villain');
+    await page.mouse.move(0, 0);
+    expect(await picture.evaluate(image => getComputedStyle(image).content)).toContain(still);
+    expect(await drawnOver()).toBeNull();
+    expect(fetched).toEqual([]);
+
+    await link.hover();
+    const over = (await drawnOver())!;
+    expect(over.backgroundImage).toContain(moving);
+    expect(over.animationName).not.toBe('none');
+    // The same shape as the still picture under it, so nothing jumps.
+    expect(over.shape).toBeCloseTo(await picture.evaluate(async element => {
+      const image = new Image();
+      image.src = getComputedStyle(element).content.match(/url\("(.+?)"\)/)![1];
+      await image.decode();
+      return image.width / image.height;
+    }), 1);
+    await expect.poll(() => fetched.length).toBeGreaterThan(0);
+
+    await page.mouse.move(0, 0);
+    expect(await drawnOver()).toBeNull();
+    for (let press = 0; press < 40 && !await link.evaluate(element => element === document.activeElement); press += 1) await page.keyboard.press('Tab');
+    expect(await drawnOver()).not.toBeNull();
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await link.hover();
+    expect(await drawnOver()).toBeNull();
+  });
+}
 
 test('nothing moves where motion is unwelcome, in either style', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
