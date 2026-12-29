@@ -5,13 +5,10 @@ import { expect, test } from './support/test';
 
 const heroSets = sets.filter(({ Type }) => Type === 'Hero Set').length;
 
-test('a set is found by typing, then names itself and its neighbors', async ({ page }) => {
+test('a set opened from the home page names itself and its neighbors', async ({ page }) => {
   await page.goto('/');
   const browse = page.locator('main');
-  await page.getByRole('searchbox', { name: 'Find a set or pack' }).fill('COLLECTION name number 1');
-  await expect(page.getByText('3 matches')).toBeVisible();
-  await expect(browse.getByRole('heading', { name: 'Packs' })).toHaveCount(0);
-
+  await expect(browse.getByRole('searchbox')).toHaveCount(0);
   await browse.getByRole('link', { name: 'A Very Long Collection Name Number 1', exact: true }).click();
   await expect(page).toHaveURL(`/cards/si/${HERO_SET_ID}`);
   await expect(page.getByRole('heading', { level: 1, name: 'A Very Long Collection Name Number 1' })).toBeVisible();

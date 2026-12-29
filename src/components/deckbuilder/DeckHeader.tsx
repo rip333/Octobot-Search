@@ -8,7 +8,7 @@ import styles from './Deckbuilder.module.css';
 
 interface DeckHeaderProps {
   deck: Deck;
-  /** Left out while the hero chooser is already open. */
+  /** Left out while the hero chooser is already open, which also puts off what there is to fix. */
   onChangeHero?: () => void;
   /** Left out when there is nothing to undo or redo. */
   onUndo?: () => void;
@@ -40,7 +40,7 @@ const DeckHeader: React.FC<DeckHeaderProps> = ({ deck, onChangeHero, onUndo, onR
       </div>
       <div className={styles.summary}>
         <span role="status" aria-label="Deck size">{size} of {MIN_DECK_SIZE}-{MAX_DECK_SIZE} cards</span>
-        {problems.length > 0 ? (
+        {problems.length === 0 ? <span className={styles.ready}>Ready</span> : onChangeHero && (
           <span className={styles.problemsBox}>
             <button type="button" className={styles.warning} aria-expanded={showProblems} onClick={() => setShowProblems(open => !open)} onBlur={() => setShowProblems(false)}>
               {problems.length} to fix
@@ -51,7 +51,7 @@ const DeckHeader: React.FC<DeckHeaderProps> = ({ deck, onChangeHero, onUndo, onR
               </ul>
             )}
           </span>
-        ) : <span className={styles.ready}>Ready</span>}
+        )}
         <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!onUndo} onClick={onUndo}>↶</button>
         <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!onRedo} onClick={onRedo}>↷</button>
         <button type="button" className={styles.clear} title={damaged ? 'Delete the saved data and start over.' : 'Remove the hero and every card. Undo brings them back.'} disabled={!damaged && empty} onClick={onClear}>Clear deck</button>

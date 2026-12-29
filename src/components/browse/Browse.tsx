@@ -5,15 +5,12 @@ import CardPacks from "@/components/card-packs/CardPacks";
 import UnofficialCardSets from "@/components/card-sets/UnofficialCardSets";
 import Classifications from "@/components/classifications/Classifications";
 import CardTypes from '@/components/card-types/CardTypes';
-import FindField from '@/components/find-field/FindField';
 import Loading from '@/components/loading/Loading';
 import { CardSet, UnofficialCardSet } from "@/models/CardSet";
 import { CardPack } from "@/models/CardPack";
 import type { UnofficialBrowseResponse } from '@/pages/api/browse/unofficial';
 import { browseGroupId, cardSetTypes, compareCardSets } from '@/utils/cardCollections';
-import { CARD_CLASSIFICATIONS, CARD_TYPES } from '@/utils/cardVocabulary';
 import { rememberUnofficialSets } from '@/utils/catalogStore';
-import { nameMatcher } from '@/utils/nameMatcher';
 import styles from './Browse.module.css';
 
 import { CheckCircle, Warning } from "@phosphor-icons/react";
@@ -67,7 +64,6 @@ const Browse: React.FC<BrowseProps> = ({
 
     const [unofficial, setUnofficial] = useState<UnofficialState>(IDLE_UNOFFICIAL);
     const [retryCount, setRetryCount] = useState(0);
-    const [findText, setFindText] = useState('');
     const hasRequested = useRef(false);
 
     // Community sets are only fetched once the unofficial view is actually opened.
@@ -114,24 +110,13 @@ const Browse: React.FC<BrowseProps> = ({
         }
     };
 
-    const matches = nameMatcher(findText);
-    const shownSets = sets.filter(({ Name }) => matches(Name));
-    const shownPacks = packs.filter(({ Name }) => matches(Name));
-    const shownUnofficial = unofficial.sets.filter(({ Name }) => matches(Name));
-    const classificationCount = CARD_CLASSIFICATIONS.filter(({ name }) => matches(name)).length;
-    const typeCount = CARD_TYPES.filter(matches).length;
-
-    const isLoadingUnofficial = isUnofficial && unofficial.status !== 'ready';
-    const matchCount = isUnofficial
-        ? shownUnofficial.length
-        : shownSets.length + shownPacks.length + classificationCount + typeCount;
     const groups = isUnofficial
-        ? cardSetTypes([...shownUnofficial].sort(compareCardSets))
+        ? cardSetTypes([...unofficial.sets].sort(compareCardSets))
         : [
-            ...cardSetTypes([...shownSets].sort(compareCardSets)),
-            ...(shownPacks.length > 0 ? ['Packs'] : []),
-            ...(classificationCount > 0 ? ['Classifications'] : []),
-            ...(typeCount > 0 ? ['Types'] : []),
+            ...cardSetTypes([...sets].sort(compareCardSets)),
+            ...(packs.length > 0 ? ['Packs'] : []),
+            'Classifications',
+            'Types',
         ];
 
     return (
@@ -155,13 +140,6 @@ const Browse: React.FC<BrowseProps> = ({
                     </button>
                 </div>
             </div>
-            <FindField
-                id="find-collection"
-                label="Find a set or pack"
-                value={findText}
-                onChange={setFindText}
-                matchCount={isLoadingUnofficial ? null : matchCount}
-            />
             {groups.length > 0 && <JumpLinks groups={groups} />}
 
             {isUnofficial ? (
@@ -170,7 +148,7 @@ const Browse: React.FC<BrowseProps> = ({
                     {unofficial.status === 'ready' && (
                         <>
                             {unofficial.partial && <UnavailableNotice label="Some community sources" />}
-                            <UnofficialCardSets sets={shownUnofficial} />
+                            <UnofficialCardSets sets={unofficial.sets} />
                         </>
                     )}
                     {unofficial.status === 'error' && (
@@ -182,10 +160,10 @@ const Browse: React.FC<BrowseProps> = ({
                 </>
             ) : (
                 <>
-                    {setsUnavailable ? <UnavailableNotice label="Card sets" /> : <CardSets cardSets={shownSets} />}
-                    {packsUnavailable ? <UnavailableNotice label="Card packs" /> : <CardPacks cardPacks={shownPacks} />}
-                    <Classifications matches={matches} />
-                    <CardTypes matches={matches} />
+                    {setsUnavailable ? <UnavailableNotice label="Card sets" /> : <CardSets cardSets={sets} />}
+                    {packsUnavailable ? <UnavailableNotice label="Card packs" /> : <CardPacks cardPacks={packs} />}
+                    <Classifications />
+                    <CardTypes />
                 </>
             )}
         </div>

@@ -38,10 +38,16 @@ const drag = async (page: Page, from: Locator, to: Locator) => {
   await page.mouse.up();
 };
 
+/** Turns the hero chooser's pages to a hero. */
+const showHero = async (page: Page, name: string) => {
+  await expect(page.getByRole('list', { name: 'Heroes' })).toBeVisible();
+  while (!await page.getByRole('button', { name }).isVisible()) await page.getByRole('button', { name: 'Next page of heroes' }).click();
+};
+
 test('a deck is built, exported, kept through a refresh, and played', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/deckbuilder');
-  await page.getByRole('searchbox', { name: 'Find a hero' }).fill('Peter Parker');
+  await showHero(page, 'Spider-Man Peter Parker');
   await page.getByRole('button', { name: 'Spider-Man Peter Parker' }).click();
   await page.getByRole('searchbox', { name: 'Name, trait or card text' }).fill('nick fury');
   await page.locator('section', { has: page.getByRole('heading', { name: 'Cards', exact: true }) })
@@ -1189,7 +1195,7 @@ for (const path of ['/deckbuilder', '/play']) {
       await draw(page);
       for (const name of ['Damage counter', 'Threat counter', 'All purpose counter', 'Acceleration counter', 'First player token', 'Health tracker', 'Stunned status card']) await palette(page, name).click();
     } else {
-      await page.getByRole('searchbox', { name: 'Find a hero' }).fill('Peter Parker');
+      await showHero(page, 'Spider-Man Peter Parker');
   await page.getByRole('button', { name: 'Spider-Man Peter Parker' }).click();
     }
     expect((await new AxeBuilder({ page }).include('main').analyze()).violations.map(({ id, nodes }) => [id, nodes[0].html])).toEqual([]);
