@@ -11,14 +11,22 @@ const chip = (page: Page, name: string) => pool(page).getByRole('button', { name
 const search = (page: Page) => pool(page).getByRole('searchbox', { name: 'Name, trait or card text' });
 const deckSize = (page: Page) => page.getByRole('status', { name: 'Deck size' });
 const tool = (page: Page, name: RegExp) => page.getByRole('group', { name: 'Deck view' }).getByRole('button', { name });
+/** Turns the chooser's pages, from the first, to a hero named by hero or alter ego. */
+const heroTile = async (page: Page, name: string | RegExp) => {
+  const heroes = page.getByRole('list', { name: 'Heroes' });
+  await heroes.getByRole('button').first().focus();
+  await page.keyboard.press('Home');
+  const tile = heroes.getByRole('button', { name });
+  while (!await tile.isVisible()) await page.getByRole('button', { name: 'Next page of heroes' }).click();
+  return tile;
+};
 /** Picks a hero, in an empty deck or in place of the one it has. */
 const pick = async (page: Page, name: string) => {
-  const find = page.getByRole('searchbox', { name: 'Find a hero' });
+  const heroes = page.getByRole('list', { name: 'Heroes' });
   const change = page.getByRole('button', { name: /^(Change|Choose a) hero$/ });
-  await expect(find.or(change)).toBeVisible();
+  await expect(heroes.or(change)).toBeVisible();
   if (await change.isVisible()) await change.click();
-  await page.getByRole('searchbox', { name: 'Find a hero' }).fill(name);
-  await page.getByRole('list', { name: 'Heroes' }).getByRole('button').first().click();
+  await (await heroTile(page, new RegExp(name))).click();
 };
 /** A deck with no hero. */
 const open = async (page: Page) => {
@@ -343,24 +351,17 @@ test('hero portraits are square crops, never stretched, and the arrow keys reach
   await expect(page.getByRole('button', { name: 'X-23 Laura Kinney' })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(page.getByRole('button', { name: 'Adam Warlock' })).toBeFocused();
-  for (const [query, names] of [
-    ['spider-man', ['Spider-Man Miles Morales', 'Spider-Man Peter Parker']],
-    ['black panther', ['Black Panther Shuri', "Black Panther T'Challa"]],
-    ['riri', ['Ironheart Riri Williams']],
-  ] as const) {
-    await page.getByRole('searchbox', { name: 'Find a hero' }).fill(query);
-    for (const name of names) {
-      const portrait = page.getByRole('button', { name, exact: true }).locator('[data-portrait]');
-      await expect.poll(() => portrait.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-      const shape = await portrait.evaluate((img: HTMLImageElement) => {
-        const frame = img.parentElement!.getBoundingClientRect();
-        const box = img.getBoundingClientRect();
-        return { frame: frame.width / frame.height, drawn: box.width / box.height, printed: img.naturalWidth / img.naturalHeight, covers: box.left <= frame.left && box.right >= frame.right && box.top <= frame.top && box.bottom >= frame.bottom };
-      });
-      expect(shape.frame).toBeCloseTo(1, 2);
-      expect(shape.drawn).toBeCloseTo(shape.printed, 1);
-      expect(shape.covers).toBe(true);
-    }
+  for (const name of ['Spider-Man Miles Morales', 'Spider-Man Peter Parker', 'Black Panther Shuri', "Black Panther T'Challa", 'Ironheart Riri Williams']) {
+    const portrait = (await heroTile(page, name)).locator('[data-portrait]');
+    await expect.poll(() => portrait.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const shape = await portrait.evaluate((img: HTMLImageElement) => {
+      const frame = img.parentElement!.getBoundingClientRect();
+      const box = img.getBoundingClientRect();
+      return { frame: frame.width / frame.height, drawn: box.width / box.height, printed: img.naturalWidth / img.naturalHeight, covers: box.left <= frame.left && box.right >= frame.right && box.top <= frame.top && box.bottom >= frame.bottom };
+    });
+    expect(shape.frame).toBeCloseTo(1, 2);
+    expect(shape.drawn).toBeCloseTo(shape.printed, 1);
+    expect(shape.covers).toBe(true);
   }
 });
 

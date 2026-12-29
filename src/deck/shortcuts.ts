@@ -46,11 +46,9 @@ export const SHORTCUT_LEGEND: ReadonlyArray<[string, string]> = [
 /**
  * The shortcut a key press means, or `null` to leave it to the browser: in
  * text fields, while an input method is composing, and with other modifiers.
- * With `inEmptyField`, a field holding no text does not keep the key.
  */
-export const shortcutFor = (event: KeyLike, inEmptyField = false): Shortcut | null => {
-  if (event.isComposing || event.altKey) return null;
-  if (isEditable(event.target) && !(inEmptyField && (event.target as HTMLInputElement).value === '')) return null;
+export const shortcutFor = (event: KeyLike): Shortcut | null => {
+  if (event.isComposing || event.altKey || isEditable(event.target)) return null;
   const key = event.key;
   const command = event.ctrlKey || event.metaKey;
 

@@ -1,5 +1,4 @@
-import { HEROES, Hero } from '@/utils/cardCatalog';
-import { normalizeSearchText } from '@/utils/searchText';
+import { Hero } from '@/utils/cardCatalog';
 import { identityImage } from './cardCues';
 
 /** Printed card images are 710 by 1030 pixels. */
@@ -41,19 +40,4 @@ export const heroNames = (hero: Hero): { name: string; alterEgo: string | null }
   const alterEgo = identity?.backName ?? hero.setAside.find(card => card.type === 'Alter-Ego')?.name ?? null;
   const name = identity?.name ?? hero.label;
   return { name, alterEgo: alterEgo && alterEgo !== name ? alterEgo : null };
-};
-
-const SEARCH = new Map(HEROES.map(hero => {
-  const { name, alterEgo } = heroNames(hero);
-  return [hero.id, normalizeSearchText(`${name} ${alterEgo ?? ''} ${hero.label}`)];
-}));
-
-/** Heroes whose name or alter ego holds every word typed, in the usual order. */
-export const findHeroes = (query: string, heroes: readonly Hero[] = HEROES): Hero[] => {
-  const words = normalizeSearchText(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [...heroes];
-  return heroes.filter(hero => {
-    const text = SEARCH.get(hero.id) ?? normalizeSearchText(hero.label);
-    return words.every(word => text.includes(word));
-  });
 };

@@ -9,12 +9,10 @@ const capitalize = (str: string) => {
     return str.replace(/\b\w/g, char => char.toUpperCase());
 };
 
-const CardTypes: React.FC<{ matches: (name: string) => boolean }> = ({ matches }) => {
-    const card_types = CARD_TYPES.filter(matches);
-
+const CardTypes: React.FC = () => {
     return (
-        <PillGroup id={browseGroupId('Types')} title="Types" count={card_types.length}>
-            {card_types.map(ct => (
+        <PillGroup id={browseGroupId('Types')} title="Types" count={CARD_TYPES.length}>
+            {CARD_TYPES.map(ct => (
                 <li key={ct}>
                     <Link href={`/cards/type/${ct}`} prefetch={false} className={sharedStyles.pill}>
                         {capitalize(ct)}

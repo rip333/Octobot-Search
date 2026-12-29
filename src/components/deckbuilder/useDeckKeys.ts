@@ -22,8 +22,8 @@ interface DeckKeysOptions {
 /** The deckbuilder's keyboard shortcuts. */
 export const useDeckKeys = ({ selection, deck, chooser, edit, onUndo, onRedo, onSearch, turnPool }: DeckKeysOptions) => {
   const onKeyDown = (event: KeyboardEvent) => {
-    // An empty deck opens on the chooser with its search focused; undo and redo still work there.
-    const shortcut = shortcutFor(event, chooser === 'first');
+    // An empty deck opens on the chooser; undo and redo still work there.
+    const shortcut = shortcutFor(event);
     if (!shortcut || (chooser && !(chooser === 'first' && (shortcut.kind === 'undo' || shortcut.kind === 'redo')))) return;
     // Keys act on the row the player can see. A resize or an edit can move the selected one to another page.
     const chosenRow = selection.current && shownRow(selection.current);

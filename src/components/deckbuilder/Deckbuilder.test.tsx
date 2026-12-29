@@ -9,11 +9,21 @@ import { LEGACY_DECK_KEY, LIBRARY_KEY, libraryWith } from '@/deck/library';
 import { heroById } from '@/utils/cardCatalog';
 import Deckbuilder from './Deckbuilder';
 
-const choose = (search: string) => {
+/** Turns the chooser's pages to a hero, named by hero or alter ego. */
+const heroTile = (name: string) => {
+  const heroes = within(screen.getByRole('list', { name: 'Heroes' }));
+  for (;;) {
+    const tile = heroes.queryByRole('button', { name: new RegExp(name) });
+    if (tile) return tile;
+    fireEvent.click(screen.getByRole('button', { name: 'Next page of heroes' }));
+  }
+};
+const choose = (name: string) => {
   const change = screen.queryByRole('button', { name: 'Change hero' });
   if (change) fireEvent.click(change);
-  fireEvent.change(screen.getByLabelText('Find a hero'), { target: { value: search } });
-  fireEvent.click(within(screen.getByRole('list', { name: 'Heroes' })).getAllByRole('button')[0]);
+  const first = screen.queryByRole('button', { name: 'Previous page of heroes' }) as HTMLButtonElement | null;
+  while (first && !first.disabled) fireEvent.click(first);
+  fireEvent.click(heroTile(name));
 };
 const show = (view: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Deck view' })).getByRole('button', { name: view }));
 const stored = () => JSON.parse(localStorage.getItem(LIBRARY_KEY)!).decks[0].draft.deck;
@@ -202,7 +212,9 @@ describe('choosing a hero', () => {
     render(<Deckbuilder />);
     choose('Peter Parker');
     fireEvent.click(screen.getByRole('button', { name: 'Change hero' }));
-    expect(screen.getByRole('button', { name: 'Spider-Man Peter Parker' }).getAttribute('aria-pressed')).toBe('true');
+    const current = screen.getByRole('button', { name: 'Spider-Man Peter Parker' });
+    expect(current.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(current);
     expect(stored().heroId).toBe('spider_man');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(stored().heroId).toBe('spider_man');
@@ -212,10 +224,21 @@ describe('choosing a hero', () => {
     expect(stored().heroId).toBe('spider_man');
   });
 
+  it('says what there is to fix only once the hero is chosen', () => {
+    render(<Deckbuilder />);
+    const toFix = () => screen.queryByRole('button', { name: /to fix$/ });
+    expect(toFix()).toBeNull();
+    choose('Logan');
+    expect(toFix()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Change hero' }));
+    expect(toFix()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(toFix()).toBeTruthy();
+  });
+
   it('shows initials when the portrait fails', () => {
     render(<Deckbuilder />);
-    fireEvent.change(screen.getByLabelText('Find a hero'), { target: { value: 'Shuri' } });
-    const tile = screen.getByRole('button', { name: 'Black Panther Shuri' });
+    const tile = heroTile('Black Panther Shuri');
     fireEvent.error(tile.querySelector('img')!);
     expect(tile.querySelector('img')).toBeNull();
     expect(within(tile).getByText('BP')).toBeTruthy();
@@ -243,23 +266,18 @@ describe('clearing the deck', () => {
     expect(screen.queryByRole('heading', { name: 'Choose a hero' })).toBeNull();
   });
 
-  it('comes back with Ctrl+Z from the empty hero search, but not while a hero is typed or changed', () => {
+  it('comes back with Ctrl+Z from the hero chooser, but not while a hero is changed', () => {
     render(<Deckbuilder />);
     choose('Logan');
     addFirst();
     const before = stored();
-    const undoIn = (value: string) => {
-      const find = screen.getByLabelText('Find a hero');
-      fireEvent.change(find, { target: { value } });
-      fireEvent.keyDown(find, { key: 'z', ctrlKey: true });
-    };
+    const undo = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'Change hero' }));
-    undoIn('');
+    undo();
     expect(stored()).toEqual(before);
     fireEvent.click(clear());
-    undoIn('Pet');
     expect(stored()).toEqual(EMPTY_DECK);
-    undoIn('');
+    undo();
     expect(stored()).toEqual(before);
     expect(screen.queryByRole('heading', { name: 'Choose a hero' })).toBeNull();
   });
