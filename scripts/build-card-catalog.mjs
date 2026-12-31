@@ -1,6 +1,7 @@
 /**
  * Rebuilds src/data/card-catalog.json src/data/card-text.json and
- * src/data/marvelcdb-import.json. Run after a new product release:
+ * src/data/marvelcdb-import.json, and adds missing public/hero-portraits; delete
+ * a portrait to redraw it. Run after a new product release:
  *
  *   node scripts/build-card-catalog.mjs
  *
@@ -8,12 +9,15 @@
  * have. Cerebro decides which image IDs exist. The output has no timestamp, so
  * the same source data always produces the same bytes.
  */
-import { writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 const OUTPUT = new URL('../src/data/card-catalog.json', import.meta.url);
 const TEXT_OUTPUT = new URL('../src/data/card-text.json', import.meta.url);
 const IMPORT_OUTPUT = new URL('../src/data/marvelcdb-import.json', import.meta.url);
+const PORTRAITS = new URL('../public/hero-portraits/', import.meta.url);
+const CACHED_IMAGES = 'https://octobot-search.vercel.app/api/card-images/v1/official/';
 const MARVELCDB = 'https://marvelcdb.com/api/public/cards/?encounter=1';
 const IMAGES = 'https://pub-d27e6715f4ba4529bc9d8fd13938a5a1.r2.dev/cerebro-cards/official/';
 const CEREBRO = `https://cerebro-beta-bot.herokuapp.com/query?${new URLSearchParams({ input: '(o:"true")' })}`;
@@ -43,6 +47,7 @@ const getJson = async url => {
 const [source, cerebro] = await Promise.all([getJson(MARVELCDB), getJson(CEREBRO)]);
 
 const imageIds = new Set();
+const cerebroTypes = new Map(cerebro.map(card => [card.Id.toUpperCase(), card.Type]));
 for (const card of cerebro) {
   imageIds.add(card.Id.toUpperCase());
   for (const printing of card.Printings) imageIds.add(printing.ArtificialId.toUpperCase());
@@ -126,8 +131,10 @@ const cards = source
   .filter(card => (DECK_ASPECTS.has(card.faction_code) || belongsToHero(card)) && !isReverse(card) && !isFoldOut(card))
   .map(card => {
     const id = idOf(card);
-    const image = frontImage(id);
     const reverse = reverseOf(card);
+    let [image, back] = [frontImage(id), reverse?.image];
+    if (reverse && reverse.type !== card.type_name
+      && cerebroTypes.get(image) === reverse.type && cerebroTypes.get(back) === card.type_name) [image, back] = [back, image];
     return compact({
       id,
       name: card.name,
@@ -148,7 +155,7 @@ const cards = source
       setup: /(^|\n|\. ?)Setup\./.test((card.text ?? '').replace(/<[^>]*>/g, '')),
       reprintOf: card.duplicate_of_code?.toUpperCase(),
       image: image === id ? undefined : image,
-      back: reverse?.image,
+      back,
       backName: reverse && reverse.name !== card.name ? reverse.name : undefined,
       backType: reverse && reverse.type !== card.type_name ? reverse.type : undefined,
     });
@@ -224,4 +231,18 @@ for (const { id, type } of cards) {
   if (type !== 'Hero' && first !== card) unreachable.push(id);
 }
 await writeFile(IMPORT_OUTPUT, `${JSON.stringify({ packByPrefix, unreachable }, null, 1)}\n`);
+await mkdir(PORTRAITS, { recursive: true });
+for (const set of new Set(cards.filter(card => card.type === 'Hero').map(card => card.set))) {
+  const file = new URL(`${set}.webp`, PORTRAITS);
+  if (existsSync(file)) continue;
+  const hero = cards.find(card => card.type === 'Hero' && card.set === set);
+  const response = await fetch(`${CACHED_IMAGES}${hero.image ?? hero.id}.jpg`);
+  if (!response.ok) throw new Error(`The image of ${hero.name} answered ${response.status}`);
+  const { data, info } = await sharp(Buffer.from(await response.arrayBuffer())).autoOrient().toBuffer({ resolveWithObject: true });
+  const side = Math.round(info.height / 2);
+  if (side > info.width) throw new Error(`The image of ${hero.name} is ${info.width} by ${info.height}, too narrow for a portrait`);
+  await writeFile(file, await sharp(data)
+    .extract({ left: Math.round((info.width - side) / 2), top: 0, width: side, height: side })
+    .resize(128, 128).webp({ quality: 80 }).toBuffer());
+}
 console.log(`${cards.length} cards, ${Object.keys(copies).length} multi-copy entries, through ${newest.pack_name}.`);

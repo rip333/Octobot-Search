@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeCard } from '@/__tests__/support/makeCard';
 import { EMPTY_DECK } from '@/deck/deck';
-import { HEROES } from '@/utils/cardCatalog';
-import { buildPiles, cardCount, cardsFromPage, parseImportLink, pilesFromDeck, pilesFromEncounter } from './importCards';
+import { HEROES, catalogCard } from '@/utils/cardCatalog';
+import { buildPiles, cardCount, cardsFromDecklist, cardsFromPage, parseImportLink, pilesFromDeck, pilesFromEncounter } from './importCards';
 
 const SET = '25ab9c3e-d172-4501-87b6-40e3768cb267';
 const printing = (ArtificialId: string, SetId = SET) =>
@@ -37,6 +37,17 @@ describe('cardsFromPage', () => {
     expect(result).toHaveLength(1);
     expect(result[0].face.front.name).toBe('Spider-Man');
     expect(result[0].face.back?.name).toBe('Peter Parker');
+  });
+
+  it('gives a hero the same two sides from its page as from a deck, whichever side Cerebro lists first', () => {
+    const cards = [
+      makeCard({ Id: '35001A', Name: 'Logan', Type: 'Alter-Ego' }),
+      makeCard({ Id: '35001B', Name: 'Wolverine', Type: 'Hero' }),
+    ];
+    const [fromPage] = cardsFromPage(cards, { filter: 'card' });
+    const [fromDeck] = cardsFromDecklist([{ card: catalogCard('35001A')!, copies: 1 }]);
+    expect(fromPage.code).toBe(fromDeck.code);
+    expect(fromPage.face).toEqual(fromDeck.face);
   });
 
   it('keeps lettered cards apart when they are different cards', () => {

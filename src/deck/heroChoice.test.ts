@@ -1,27 +1,15 @@
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Hero, heroById } from '@/utils/cardCatalog';
-import { PORTRAIT_SIDE, heroNames, portraitOf, portraitPlacement } from './heroChoice';
+import { HEROES, Hero, heroById } from '@/utils/cardCatalog';
+import { heroNames } from './heroChoice';
 
 const hero = (id: string) => heroById(id) as Hero;
 
 describe('hero portraits', () => {
-  it('takes a centered 515-pixel square from the top of the hero side', () => {
-    const portrait = portraitOf(hero('spider_man'));
-    expect(portrait.image).toBe(hero('spider_man').setAside.find(card => card.type === 'Hero')!.image);
-    expect(portrait.x).toBe(97.5);
-    expect(PORTRAIT_SIDE).toBe(515);
-    expect(portraitPlacement(portrait)).toEqual({ width: '137.864%', left: '-18.932%', top: '0%' });
-  });
-
-  it('moves the square only within the card', () => {
-    expect(portraitOf(hero('spider_man'), { spider_man: 40 }).x).toBe(40);
-    expect(portraitOf(hero('spider_man'), { spider_man: -10 }).x).toBe(0);
-    expect(portraitOf(hero('spider_man'), { spider_man: 999 }).x).toBe(195);
-  });
-
-  it('uses the first hero side of a hero with several forms', () => {
-    const ironheart = hero('ironheart');
-    expect(portraitOf(ironheart).image).toBe(ironheart.setAside.find(card => card.type === 'Hero')!.image);
+  it('has a small picture for every hero', () => {
+    const files = readdirSync(path.join(process.cwd(), 'public', 'hero-portraits'));
+    expect(files.sort()).toEqual(HEROES.map(({ id }) => `${id}.webp`).sort());
   });
 });
 

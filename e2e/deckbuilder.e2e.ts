@@ -11,22 +11,15 @@ const chip = (page: Page, name: string) => pool(page).getByRole('button', { name
 const search = (page: Page) => pool(page).getByRole('searchbox', { name: 'Name, trait or card text' });
 const deckSize = (page: Page) => page.getByRole('status', { name: 'Deck size' });
 const tool = (page: Page, name: RegExp) => page.getByRole('group', { name: 'Deck view' }).getByRole('button', { name });
-/** Turns the chooser's pages, from the first, to a hero named by hero or alter ego. */
-const heroTile = async (page: Page, name: string | RegExp) => {
-  const heroes = page.getByRole('list', { name: 'Heroes' });
-  await heroes.getByRole('button').first().focus();
-  await page.keyboard.press('Home');
-  const tile = heroes.getByRole('button', { name });
-  while (!await tile.isVisible()) await page.getByRole('button', { name: 'Next page of heroes' }).click();
-  return tile;
-};
+/** A hero's button in the chooser, named by hero or alter ego. */
+const heroTile = (page: Page, name: string | RegExp) => page.getByRole('list', { name: 'Heroes' }).getByRole('button', { name });
 /** Picks a hero, in an empty deck or in place of the one it has. */
 const pick = async (page: Page, name: string) => {
   const heroes = page.getByRole('list', { name: 'Heroes' });
   const change = page.getByRole('button', { name: /^(Change|Choose a) hero$/ });
   await expect(heroes.or(change)).toBeVisible();
   if (await change.isVisible()) await change.click();
-  await (await heroTile(page, new RegExp(name))).click();
+  await heroTile(page, new RegExp(name)).click();
 };
 /** A deck with no hero. */
 const open = async (page: Page) => {
@@ -214,11 +207,11 @@ test('card art loads lazily, and only for rows that come into view', async ({ pa
   expect(other).toEqual([]);
 });
 
-/** Everything the page asks for lies inside the window. Only the deck's card images may scroll, in their own two lists. */
+/** Everything the page asks for lies inside the window. Only the heroes and the deck's card images may scroll, in their own lists. */
 const expectFit = async (page: Page, where: string) => {
   const problems = await page.evaluate(() => {
     const scrolls = (element: Element) => {
-      const list = element.closest('[data-preview-edge] > *');
+      const list = element.closest('[data-preview-edge] > *, [aria-label="Heroes"]');
       return list !== null && list !== element;
     };
     const found: string[] = [];
@@ -255,10 +248,16 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900
     await page.goto('/deckbuilder');
     await expect(page.getByRole('list', { name: 'Heroes' })).toBeVisible();
     await expectFit(page, 'hero chooser');
-    await last(page, 'heroes');
-    await expect(page.getByRole('button', { name: 'X-23 Laura Kinney' })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('list', { name: 'Heroes' }).hover();
+    await page.mouse.wheel(0, 10_000);
+    await expect(heroTile(page, 'X-23 Laura Kinney')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('heading', { name: 'Choose a hero' })).toBeInViewport({ ratio: 1 });
 
     await pick(page, 'Jessica Drew');
+    await page.getByRole('button', { name: 'Change hero' }).click();
+    await expect(heroTile(page, /Jessica Drew/)).toBeFocused();
+    await expect(heroTile(page, /Jessica Drew/)).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Cancel' }).click();
     const pages = page.getByRole('button', { name: 'Next page of cards' });
     const copies = async () => parseInt((await deckSize(page).textContent())!, 10);
     while (await copies() < 50) {
@@ -351,8 +350,12 @@ test('hero portraits are square crops, never stretched, and the arrow keys reach
   await expect(page.getByRole('button', { name: 'X-23 Laura Kinney' })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(page.getByRole('button', { name: 'Adam Warlock' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const [first, below] = [(await heroTile(page, 'Adam Warlock').boundingBox())!, (await page.locator(':focus').boundingBox())!];
+  expect([below.x, below.y > first.y]).toEqual([first.x, true]);
   for (const name of ['Spider-Man Miles Morales', 'Spider-Man Peter Parker', 'Black Panther Shuri', "Black Panther T'Challa", 'Ironheart Riri Williams']) {
-    const portrait = (await heroTile(page, name)).locator('[data-portrait]');
+    await heroTile(page, name).scrollIntoViewIfNeeded();
+    const portrait = heroTile(page, name).locator('[data-portrait]');
     await expect.poll(() => portrait.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     const shape = await portrait.evaluate((img: HTMLImageElement) => {
       const frame = img.parentElement!.getBoundingClientRect();
@@ -363,6 +366,16 @@ test('hero portraits are square crops, never stretched, and the arrow keys reach
     expect(shape.drawn).toBeCloseTo(shape.printed, 1);
     expect(shape.covers).toBe(true);
   }
+});
+
+test('the hero chooser never downloads full card images', async ({ page }) => {
+  const images: string[] = [];
+  page.on('request', request => { if (request.url().includes('/card-images/')) images.push(request.url()); });
+  await page.goto('/deckbuilder');
+  const portrait = heroTile(page, 'X-23 Laura Kinney').locator('[data-portrait]');
+  await portrait.scrollIntoViewIfNeeded();
+  await expect.poll(() => portrait.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(128);
+  expect(images).toEqual([]);
 });
 
 test('a deck takes cards of any aspect, with no aspect to choose and no warning', async ({ page }) => {

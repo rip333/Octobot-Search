@@ -6,23 +6,15 @@ import { drawPile } from '@/deck/draw';
 import { EMPTY_DRAFT } from '@/deck/draft';
 import { chooseHero, EMPTY_DECK } from '@/deck/deck';
 import { LEGACY_DECK_KEY, LIBRARY_KEY, libraryWith } from '@/deck/library';
-import { heroById } from '@/utils/cardCatalog';
+import { HEROES, heroById } from '@/utils/cardCatalog';
 import Deckbuilder from './Deckbuilder';
 
-/** Turns the chooser's pages to a hero, named by hero or alter ego. */
-const heroTile = (name: string) => {
-  const heroes = within(screen.getByRole('list', { name: 'Heroes' }));
-  for (;;) {
-    const tile = heroes.queryByRole('button', { name: new RegExp(name) });
-    if (tile) return tile;
-    fireEvent.click(screen.getByRole('button', { name: 'Next page of heroes' }));
-  }
-};
+/** A hero's button in the chooser, named by hero or alter ego. */
+const heroTile = (name: string) =>
+  within(screen.getByRole('list', { name: 'Heroes' })).getByRole('button', { name: new RegExp(name) });
 const choose = (name: string) => {
   const change = screen.queryByRole('button', { name: 'Change hero' });
   if (change) fireEvent.click(change);
-  const first = screen.queryByRole('button', { name: 'Previous page of heroes' }) as HTMLButtonElement | null;
-  while (first && !first.disabled) fireEvent.click(first);
   fireEvent.click(heroTile(name));
 };
 const show = (view: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Deck view' })).getByRole('button', { name: view }));
@@ -41,6 +33,14 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
+});
+
+describe('hero chooser', () => {
+  it('lists every hero at once, with no pages to turn', () => {
+    render(<Deckbuilder />);
+    expect(within(screen.getByRole('list', { name: 'Heroes' })).getAllByRole('button')).toHaveLength(HEROES.length);
+    expect(screen.queryByRole('button', { name: /page of heroes/ })).toBeNull();
+  });
 });
 
 describe('saved decks', () => {

@@ -191,12 +191,14 @@ export const cardsFromPage = (cards: Card[], source: PageSource): PlayCard[] => 
       const backSide = back ? sideOf(back)
         : front.BackImageUrl ? { name: front.Name, type: front.Type, image: cardImageSource(front, undefined, true) }
           : undefined;
+      const listed = sideOf(front, printingId);
+      const [shown, reverse] = backSide?.type === 'Hero' && front.Type === 'Alter-Ego' ? [backSide, listed] : [listed, backSide];
 
       return {
         code: `${prefix(front)}:${printingId ?? front.Id}`,
         face: {
-          front: sideOf(front, printingId),
-          ...(backSide ? { back: backSide } : {}),
+          front: shown,
+          ...(reverse ? { back: reverse } : {}),
           ...(open ? { open: { ...sideOf(open), size: openedSize(numberOf(open.Id)) } } : {}),
         },
         copies: source.copies?.[front.Id] ?? (printingId ? copiesOfPrinting(printingId) : 1),

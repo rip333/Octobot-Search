@@ -5,7 +5,7 @@ export interface HeroSection { label: string; cards: CatalogCard[] }
 
 /** The printed faces of an identity: its back is a face of its own, because a player reads both. */
 const faces = (card: CatalogCard): CatalogCard[] => (card.back && IDENTITY_TYPES.has(card.type)
-  ? [card, { ...card, id: card.back, name: card.backName ?? card.name, type: card.backType ?? card.type, image: card.back, back: null }]
+  ? [card, { ...card, id: card.back === card.id ? card.image : card.back, name: card.backName ?? card.name, type: card.backType ?? card.type, image: card.back, back: null }]
   : [card]);
 
 /** Everything a hero brings to the table, in the order a player looks for it. Empty sections are left out. */
