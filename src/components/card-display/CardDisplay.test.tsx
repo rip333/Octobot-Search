@@ -149,9 +149,39 @@ describe('CardDisplay rules text', () => {
     expect(icons.map(node => node.textContent)).toEqual(['d']);
   });
 
+  // The font draws a paintbrush at `i` and nothing at `y`.
+  it('draws the per player and amplify icons, not what the font holds at those letters', () => {
+    render(<CardDisplay card={makeCard({ Rules: '3{i} counters {y}' })} />);
+
+    expect(rulesText()).toBe('3v counters f');
+  });
+
   it('renders rules that are entirely plain text', () => {
     render(<CardDisplay card={makeCard({ Rules: 'No icons here.' })} />);
 
     expect(rulesText()).toBe('No icons here.');
+  });
+});
+
+describe('CardDisplay traits', () => {
+  const searchOf = (name: string) =>
+    new URL(screen.getByRole('link', { name }).getAttribute('href') ?? '', 'http://site.test');
+
+  it('links each trait to a search filtered to exactly that trait', () => {
+    render(<CardDisplay card={makeCard({ Traits: ['S.H.I.E.L.D.', 'VERSION 1'] })} />);
+
+    expect(searchOf('S.H.I.E.L.D.').pathname).toBe('/search');
+    expect(searchOf('S.H.I.E.L.D.').searchParams.get('trait')).toBe('S.H.I.E.L.D.');
+    // Quoted: as two words, the "1" would have to match a name or rules text.
+    expect(searchOf('VERSION 1').searchParams.get('query')).toBe('"VERSION 1"');
+    expect(searchOf('VERSION 1').searchParams.get('trait')).toBe('VERSION 1');
+    expect(screen.getByText('Traits').nextElementSibling?.textContent).toBe('S.H.I.E.L.D., VERSION 1');
+  });
+
+  it('leaves traits of unofficial cards as text, because search holds official cards only', () => {
+    render(<CardDisplay card={makeCard({ Official: false, Traits: ['BAT FAMILY'] })} />);
+
+    expect(screen.getByText('BAT FAMILY')).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'BAT FAMILY' })).toBeNull();
   });
 });

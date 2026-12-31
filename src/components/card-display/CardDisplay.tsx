@@ -6,6 +6,7 @@ import Link from "next/link";
 import sharedStyles from "../../styles/Shared.module.css";
 import { useCatalog } from "@/utils/catalogStore";
 import { collectionLinks } from "@/utils/collectionLinks";
+import { traitSearch } from "@/utils/filterQuery";
 import CardRulesText from "../card-rules-text/CardRulesText";
 
 interface CardProps {
@@ -101,7 +102,18 @@ const CardDisplay: React.FC<CardProps> = ({ card }) => {
                                 ) : label}
                             </Fact>
                         ))}
-                        {card.Traits && card.Traits.length > 0 && <Fact name="Traits">{card.Traits.join(", ")}</Fact>}
+                        {card.Traits && card.Traits.length > 0 && (
+                            <Fact name="Traits">
+                                {card.Traits.map((trait, index) => (
+                                    <React.Fragment key={trait}>
+                                        {index > 0 && ', '}
+                                        {card.Official
+                                            ? <Link href={traitSearch(trait)} prefetch={false} className={styles.trait}>{trait}</Link>
+                                            : trait}
+                                    </React.Fragment>
+                                ))}
+                            </Fact>
+                        )}
                         {packNumber && <Fact name="Pack number">{packNumber}</Fact>}
                     </dl>
                     {card.Official && (

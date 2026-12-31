@@ -71,4 +71,10 @@ export const queryWithFilters = (
   return next;
 };
 
+/** The search for every official card with this trait. Quoted, so a trait of several words is one term. */
+export const traitSearch = (trait: string) => ({
+  pathname: '/search',
+  query: { query: /\s/.test(trait) ? `"${trait}"` : trait, [KEYS.traits]: trait },
+});
+
 export const clearedFilters = (sortBy: CardSortKey): CardFilterState => ({ ...EMPTY_CARD_FILTERS, sortBy });

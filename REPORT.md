@@ -87,6 +87,14 @@ Then: a Marathon-inspired style for the whole site, turned on by a simple switch
 - The filter panel, the "Find a set" box, the pile order and the hidden-text style each exist once. Unused code is gone, `src/deck/storage.ts` included.
 - New unit tests cover the play area's keys and the filter panel.
 
+### Card page icons and trait links (2026-12-29, Claude, uncommitted on `feat/card-motion`)
+
+- `{i}` (per player) drew a paintbrush and `{y}` (amplify) drew a plain "y": the icon font keeps those pictures at `v` and `f`.
+  `CardRulesText.tsx` now translates the two letters.
+- Traits on official cards link to `/search` with the trait as the search text and as the filter. Unofficial cards keep plain
+  text, as search is official only. All 234 official traits were checked against live Cerebro on 2026-12-29: no card is missed.
+- Checks: typecheck, lint, 886 unit tests, 126 Chrome tests and the live build passed. Rip's visual acceptance is open.
+
 ## 4. Checks
 
 Typecheck, lint, 882 unit tests, 123 Chrome tests and the live production build pass. The deck panel was looked at by hand
