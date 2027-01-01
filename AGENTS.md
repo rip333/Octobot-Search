@@ -87,9 +87,8 @@ Do not duplicate a full checklist or technical schema into the vault. Link to th
 1. `OPERATIONS.md` records credential and project **names** and where they are held. Never read,
    print, copy, or request a secret value there or anywhere else. `gcp-key.json` in the repository
    root is untracked local credential material: do not open it.
-2. Analytics installed in code is not the same as a metric retrievable in production. Today the whole
-   instrumentation is `<Analytics />` and `<SpeedInsights />` in `src/pages/_app.tsx`; there is no
-   `track()` call and no search-outcome event. Do not report a metric no code emits.
+2. The application sends no analytics and no search-outcome event. Cloudflare adds its own Web Analytics script to
+   the live pages and counts Worker requests. Do not report a metric nobody has read from its dashboard.
 3. Search runs in the browser, so its `console.error` output never reaches server logs. Only
    `getStaticProps`, ISR regeneration, and `/api/browse/unofficial` produce server-side log lines.
 4. Production identity is recorded in `OPERATIONS.md` (owner supplied 2026-09-11).

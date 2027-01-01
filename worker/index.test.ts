@@ -2,16 +2,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const render = vi.hoisted(() => vi.fn());
-vi.mock('cloudflare:workers', () => ({ WorkerEntrypoint: class {} }));
+vi.mock('cloudflare:workers', () => ({ WorkerEntrypoint: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 vi.mock('vinext/server/fetch-handler', () => ({ default: { fetch: render } }));
-import gateway from './index';
+import gateway, { Pages as PagesEntry } from './index';
 
 const limiter = (success = true) => ({ limit: vi.fn().mockResolvedValue({ success }) });
 const CardImages = { fetch: vi.fn() };
 const Pages = { fetch: vi.fn() };
+const store = { put: vi.fn(), get: vi.fn() };
 const ask = (path: string, init: RequestInit = {}, env = {}) => gateway.fetch(
   new Request(`https://site.test${path}`, { headers: { 'User-Agent': 'Mozilla/5.0 Chrome/143.0' }, ...init }),
-  { PAGE_LIMIT: limiter(), IMAGE_LIMIT: limiter(), VERSION: { id: 'v1' }, ...env },
+  { PAGE_LIMIT: limiter(), IMAGE_LIMIT: limiter(), VERSION: { id: 'v1' }, VINEXT_KV_CACHE: store, ...env },
   { exports: { CardImages, Pages } },
 );
 
@@ -28,7 +29,7 @@ describe('Worker gateway', () => {
 
   it.each(['www.octobot-search.com', 'octobot-search.example.workers.dev'])('redirects %s to the main address', async host => {
     const response = await gateway.fetch(new Request(`https://${host}/search?query=spider`),
-      { PAGE_LIMIT: limiter(), IMAGE_LIMIT: limiter(), VERSION: { id: 'v1' } }, { exports: { CardImages, Pages } });
+      { PAGE_LIMIT: limiter(), IMAGE_LIMIT: limiter(), VERSION: { id: 'v1' }, VINEXT_KV_CACHE: store }, { exports: { CardImages, Pages } });
     expect(response.status).toBe(301);
     expect(response.headers.get('Location')).toBe('https://octobot-search.com/search?query=spider');
   });
@@ -37,6 +38,25 @@ describe('Worker gateway', () => {
     Pages.fetch.mockResolvedValue(new Response(null, { status: 500 }));
     expect(await (await ask('/cards/type/ally')).text()).toBe('ok');
     expect(render).toHaveBeenCalledOnce();
+  });
+
+  it('does not build a page again when the site itself failed', async () => {
+    const entry = new (PagesEntry as unknown as new (ctx: unknown, env: unknown) => typeof Pages)({}, { VINEXT_KV_CACHE: store });
+    Pages.fetch.mockImplementation(request => entry.fetch(request));
+    render.mockResolvedValue(new Response('upstream down', { status: 500 }));
+    expect((await ask('/card/01001A')).status).toBe(500);
+    expect(render).toHaveBeenCalledOnce();
+  });
+
+  it('still serves the page when saving it fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    store.put.mockRejectedValue(new Error('KV put() limit exceeded for the day.'));
+    store.get.mockResolvedValue('saved');
+    render.mockImplementation(async (_request, env) => {
+      await env.VINEXT_KV_CACHE.put('key', 'page');
+      return new Response(await env.VINEXT_KV_CACHE.get('key'));
+    });
+    expect(await (await ask('/search', { method: 'POST' })).text()).toBe('saved');
   });
 
   it('serves card art from its own cache', async () => {

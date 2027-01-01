@@ -14,7 +14,7 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - **Static Generation:** `getStaticProps`/`getStaticPaths` with ISR.
 - **Styling:** CSS Modules, `src/globals.css`, and a small amount of inline `style`. Tailwind is
   removed; see "Styling" below.
-- **Analytics:** none in the application; request counts are in the Cloudflare dashboard.
+- **Analytics:** none in the application; Cloudflare adds its own Web Analytics script to the live pages.
 
 ## Tech Stack
 - **Framework:** Next.js 16 (Pages router)
@@ -187,7 +187,8 @@ Card sizing is CSS-only — no viewport measurement in React.
 ## Analytics
 
 The Vercel analytics components were removed with the move to Cloudflare, because they only report from Vercel.
-The application sends no analytics; Cloudflare counts requests, cache hits and errors per Worker.
+The application sends no analytics. Cloudflare counts requests, cache hits and errors per Worker, and adds its own Web
+Analytics script to the live pages.
 
 ## AI Notes
 - **Routing:** Pages router, not the App router.

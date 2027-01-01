@@ -54,12 +54,35 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Builds the Worker that is really published, and packs it without uploading.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=info
+
+  # The branch rule on main requires a successful "Preview" deployment. This job provides it
+  # by opening the real Worker build in Chrome on the runner; nothing is uploaded.
+  preview:
+    needs: verify
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    environment: Preview
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Build for Cloudflare
         run: npm run build:vinext && npx wrangler deploy --dry-run
 
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=info
+      - name: Open the Worker in a browser
+        run: npm run test:worker
 
   deploy:
     needs: verify
@@ -82,8 +105,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build and publish
-        run: npm run deploy:vinext
+      - name: Build for Cloudflare
+        run: npm run build:vinext
+
+      - name: Open the Worker in a browser
+        run: npm run test:worker
+
+      - name: Publish
+        run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

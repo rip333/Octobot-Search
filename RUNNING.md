@@ -175,5 +175,9 @@ repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Deploy by
 - Pages use the same cache, keyed by Worker version, so each deployment starts with fresh pages. This matters on the
   free plan: building a page can take over its 10 ms of processing per request; a cached page takes about 1 ms.
 - The rate limits are approximate. One connection is cut off near the limit; short bursts over many are not.
+- `npm run test:worker` opens the built Worker in Chrome. Every pull request must pass it: the `preview` job reports it as
+  the `Preview` deployment that the rule on `main` requires. Nothing is uploaded. If another pull request ran later,
+  rerun this one's `preview` job to make its deployment the active one again.
+- The free plan saves 1,000 generated pages a day. Past that, pages still load but are not saved.
 - Generated pages are kept in Workers KV. The first homepage request after a new KV namespace needs Cerebro awake.
 
