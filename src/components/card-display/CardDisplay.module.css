@@ -136,3 +136,16 @@
 .facts dd {
     margin: 0;
 }
+
+/* Reads as text beside the pills; a faint line says it opens a search. */
+.trait {
+    color: inherit;
+    text-decoration-color: var(--color-pill-border);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+}
+
+.trait:hover {
+    color: var(--color-accent);
+    text-decoration-color: currentColor;
+}

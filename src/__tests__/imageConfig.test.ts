@@ -20,3 +20,9 @@ describe('next image config', () => {
     expect(hosts).toContain('db.merlindumesnil.net');
   });
 });
+
+describe('next server bundling', () => {
+  it('bundles page dependencies, so a lowercase drive letter cannot load React twice', () => {
+    expect(nextConfig.bundlePagesRouterDependencies).toBe(true);
+  });
+});

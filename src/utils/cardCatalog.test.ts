@@ -39,6 +39,19 @@ describe('card catalog', () => {
   });
 
   it.each([
+    'groot', 'rocket', 'colossus', 'shadowcat', 'cyclops', 'phoenix', 'wolverine', 'storm', 'gambit', 'rogue',
+  ])('shows the hero side of %s, whose A side is the alter-ego in Cerebro', id => {
+    const identity = heroById(id)!.setAside.find(card => card.type === 'Hero')!;
+    expect(identity.image).toMatch(/B$/);
+    expect(identity).toMatchObject({ backType: 'Alter-Ego', back: identity.image.replace(/B$/, 'A') });
+  });
+
+  it('never shows one image on both sides of a card', () => {
+    const sided = HEROES.flatMap(hero => [...hero.setAside, ...hero.kit]).filter(card => card.back);
+    expect(sided.filter(card => card.image === card.back)).toEqual([]);
+  });
+
+  it.each([
     ['01099', 2, 'a normal encounter card'],
     ['01144A', 1, 'one of three cards MarvelCDB also totals as 01144'],
     ['65010', 2, 'a card too new for MarvelCDB'],

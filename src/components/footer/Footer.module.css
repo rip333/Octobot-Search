@@ -58,6 +58,12 @@
     background: url('/livery-detail.webp') center / contain no-repeat;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-style='marathon'] .switchRow::after {
+        background-image: url('/livery-detail.gif');
+    }
+}
+
 .switch {
     display: inline-flex;
     flex: none;

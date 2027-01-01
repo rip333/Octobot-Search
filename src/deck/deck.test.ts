@@ -66,6 +66,15 @@ describe('deck text', () => {
     expect(ambiguous.map(({ card }) => card.name)).toEqual(['Nick Fury']);
   });
 
+  it('leaves out the quotes printed around some names, which the simulator does not know', () => {
+    expect(formatDeckText({ ...EMPTY_DECK, cards: { 48016: 3 } }).text).toBe('3x Come Get Me, Bub!');
+    const quoted = DECK_POOL.filter(card => card.name.includes('"'));
+    expect(quoted.length).toBeGreaterThan(10);
+    const { text } = formatDeckText({ ...EMPTY_DECK, cards: singles(quoted) });
+    expect(text).not.toContain('"');
+    expect(readDecklist(text).lines.map(line => line.matches.length)).toEqual(quoted.map(() => 1));
+  });
+
   it('reads the same text back, tolerating spacing and a missing count', () => {
     const { lines } = readDecklist('3x Drop Kick\r\n\n 2 drop kick \nDrop Kick\n1x Nobody At All');
     expect(lines.map(line => [line.copies, line.matches.length])).toEqual([[3, 1], [2, 1], [1, 1], [1, 0]]);

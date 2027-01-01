@@ -14,6 +14,9 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Started from `e:\` instead of `E:\`, Node loads external packages through a
+  // second path and gets a second React. Bundling them keeps one copy.
+  bundlePagesRouterDependencies: true,
   headers: async () => [{ source: '/:path*', headers: securityHeaders }],
   images: {
     unoptimized: true,

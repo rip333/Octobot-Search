@@ -144,6 +144,13 @@ describe('requestJson', () => {
       .resolves.toEqual({ status: 'success', data: [{ ok: true }] });
   });
 
+  it('does not ask again when the upstream says there were too many requests', async () => {
+    mockedAxios.get.mockRejectedValue(axiosError({ status: 429 }));
+    await expect(requestJson({ endpoint: 'test', url: 'https://example.test' }))
+      .resolves.toEqual({ status: 'unavailable', reason: 'test: HTTP 429' });
+    expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+  });
+
   it('retries retryable statuses and succeeds on a later attempt', async () => {
     mockedAxios.get
       .mockRejectedValueOnce(axiosError({ status: 503 }))

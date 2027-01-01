@@ -19,7 +19,7 @@ const byTypeThenName = (a: DeckEntry, b: DeckEntry) =>
 export const formatDeckText = (deck: Deck): DeckText => {
   const entries = deckEntries(deck).sort(byTypeThenName);
   return {
-    text: entries.map(({ card, copies }) => `${copies}x ${card.name}`).join('\n'),
+    text: entries.map(({ card, copies }) => `${copies}x ${card.name.replaceAll('"', '')}`).join('\n'),
     ambiguous: entries.filter(({ card }) => catalogCardsNamed(card.name).length > 1),
   };
 };

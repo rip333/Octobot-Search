@@ -46,7 +46,8 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
   `src/data/card-catalog.json`. Rebuild after each release with `node scripts/build-card-catalog.mjs`. It is
   large: only the deckbuilder and play area may import it. The same script writes `src/data/card-text.json`, the
   rules text only the deckbuilder reads (`src/deck/poolFilter.ts` and its inspector), and
-  `src/data/marvelcdb-import.json`, the pack names only `src/deck/marvelCdbText.ts` reads.
+  `src/data/marvelcdb-import.json`, the pack names only `src/deck/marvelCdbText.ts` reads, and
+  `public/hero-portraits/`, the hero chooser's small pictures.
 - `src/deck/` — deck rules, export text and browser storage for `/deckbuilder`. Pure modules: `cardCues.ts`
   (aspect color, printed cost with X as -1, resource icons, an empty verified set-mark seam), `poolFilter.ts`
   (chips, `t:`/`c<=`/`r:`/`a:`/`trait:`/`text:`/`in:` operators and stable sort), `draft.ts` (tags,
