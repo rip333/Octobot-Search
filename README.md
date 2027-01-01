@@ -43,10 +43,8 @@ npm audit --omit=dev --audit-level=info
 
 ## Deployment
 
-Vercel is the only supported deployment target, and the Vercel Git integration
-owns it. GitHub Actions runs verification only — it never publishes. GitHub
-Pages is not supported: the app needs a Node server for ISR, on-demand routes,
-and the API route that loads community sets.
+Cloudflare Workers is the deployment target. `npm run deploy:vinext` builds with vinext and publishes with Wrangler,
+which needs Node 22.19 or newer. Merging to `main` runs it automatically once CI passes. See `RUNNING.md`.
 
 ## Failure behavior
 

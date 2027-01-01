@@ -1,0 +1,47 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "octobot-search",
+  "compatibility_date": "2026-12-17",
+  "main": "worker/index.ts",
+  // Both old addresses stay on so worker/index.ts can redirect them to the main one.
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "octobot-search.com", "custom_domain": true },
+    { "pattern": "www.octobot-search.com", "custom_domain": true }
+  ],
+  // Every version would otherwise get its own public address.
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "dist/client",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "binding": "ASSETS",
+    // Files listed with "!" are served free, without running the Worker.
+    "run_worker_first": [
+      "/*",
+      "!/_next/static/*",
+      "!/*/_next/static/*",
+      "!/hero-portraits/*",
+      "!/fonts/*",
+      "!/robots.txt",
+      "!/*.webp",
+      "!/*.gif"
+    ]
+  },
+  // Card art stays cached across deployments. The gateway itself always runs.
+  "cache": { "enabled": true, "cross_version_cache": true },
+  "exports": {
+    "default": { "type": "worker", "cache": { "enabled": false } },
+    "CardImages": { "type": "worker", "cache": { "enabled": true } },
+    // Pages add the version to their cache key, so each deployment starts with fresh pages.
+    "Pages": { "type": "worker", "cache": { "enabled": true } }
+  },
+  "version_metadata": { "binding": "VERSION" },
+  // Per visitor address, per minute. One deckbuilder screen loads 60 card images.
+  "ratelimits": [
+    { "name": "PAGE_LIMIT", "namespace_id": "4101", "simple": { "limit": 300, "period": 60 } },
+    { "name": "IMAGE_LIMIT", "namespace_id": "4102", "simple": { "limit": 900, "period": 60 } }
+  ],
+  "kv_namespaces": [{ "binding": "VINEXT_KV_CACHE" }]
+}

@@ -1,13 +1,10 @@
-import { createRequire } from 'node:module';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import nextConfig from '../../next.config.js';
 
-const require = createRequire(import.meta.url);
-const nextConfig = require(path.join(process.cwd(), 'next.config.js'));
 
 describe('security headers', () => {
   it('applies one conservative set to every route', async () => {
-    const rules: Array<{ source: string; headers: Array<{ key: string; value: string }> }> = await nextConfig.headers();
+    const rules: Array<{ source: string; headers: Array<{ key: string; value: string }> }> = await nextConfig.headers!();
     expect(rules.map(rule => rule.source)).toEqual(['/:path*']);
 
     const headers = Object.fromEntries(rules[0].headers.map(({ key, value }) => [key, value]));

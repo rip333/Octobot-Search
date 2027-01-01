@@ -1,9 +1,6 @@
-import { createRequire } from 'node:module';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import nextConfig from '../../next.config.js';
 
-const require = createRequire(import.meta.url);
-const nextConfig = require(path.join(process.cwd(), 'next.config.js'));
 
 describe('next image config', () => {
   it('does not route images through the metered optimizer', () => {
