@@ -4,7 +4,7 @@ import { blockReason, isImagePath } from './botGuard';
 import { serveCardImage } from './cardImage';
 
 interface RateLimit { limit(options: { key: string }): Promise<{ success: boolean }> }
-interface PageStore { put(...args: unknown[]): Promise<void> }
+interface PageStore { put(key: string, ...args: unknown[]): Promise<void> }
 interface Env { PAGE_LIMIT: RateLimit; IMAGE_LIMIT: RateLimit; VERSION: { id: string }; VINEXT_KV_CACHE: PageStore }
 interface Cached { fetch(request: Request, init?: { cf: { cacheKey: string } }): Promise<Response> }
 interface Context { exports: { CardImages: Cached; Pages: Cached } }
@@ -12,11 +12,20 @@ interface Context { exports: { CardImages: Cached; Pages: Cached } }
 // The handler's own types need Cloudflare's globals, which clash with the DOM's.
 const renderSite = site.fetch as unknown as (request: Request, env: unknown, ctx: unknown) => Promise<Response>;
 
-/** The free plan saves 1,000 pages a day. Past that a save fails, which must not fail the page itself. */
-const forgivingStore = (store: PageStore): PageStore => new Proxy(store, {
+/** vinext's key for the saved homepage: cache:pages:v2:<build>:/ */
+const HOMEPAGE_KEY = /^cache:pages:v2:[^/]*:\/$/;
+
+/**
+ * The free plan saves 1,000 pages a day, and one crawl of the card and collection pages can use that up.
+ * So only the homepage is saved; the `Pages` cache holds the rest. A failed save must not fail the page.
+ */
+const homepageStore = (store: PageStore): PageStore => new Proxy(store, {
   get(target, name) {
     if (name === 'put') {
-      return (...args: unknown[]) => target.put(...args).catch(error => console.warn('[page store] save failed:', String(error)));
+      return async (key: string, ...args: unknown[]) => {
+        if (!HOMEPAGE_KEY.test(key)) return;
+        await target.put(key, ...args).catch(error => console.warn('[page store] save failed:', String(error)));
+      };
     }
     const value = Reflect.get(target, name);
     return typeof value === 'function' ? value.bind(target) : value;
@@ -24,7 +33,7 @@ const forgivingStore = (store: PageStore): PageStore => new Proxy(store, {
 });
 
 const render = (request: Request, env: Env, ctx: unknown) =>
-  renderSite(request, { ...env, VINEXT_KV_CACHE: forgivingStore(env.VINEXT_KV_CACHE) }, ctx);
+  renderSite(request, { ...env, VINEXT_KV_CACHE: homepageStore(env.VINEXT_KV_CACHE) }, ctx);
 
 /** Marks an error page made by the site, so the gateway does not build it a second time. */
 const SITE_ERROR = 'X-Site-Error';

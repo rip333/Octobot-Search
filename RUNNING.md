@@ -178,6 +178,7 @@ repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Deploy by
 - `npm run test:worker` opens the built Worker in Chrome. Every pull request must pass it: the `preview` job reports it as
   the `Preview` deployment that the rule on `main` requires. Nothing is uploaded. If another pull request ran later,
   rerun this one's `preview` job to make its deployment the active one again.
-- The free plan saves 1,000 generated pages a day. Past that, pages still load but are not saved.
-- Generated pages are kept in Workers KV. The first homepage request after a new KV namespace needs Cerebro awake.
+- Only the homepage is saved in Workers KV, because the free plan allows 1,000 saves a day and one crawl of the card pages
+  can use them up. Other pages rely on the page cache above, so they have no saved copy if Cerebro is down. The
+  first homepage request after a new KV namespace needs Cerebro awake.
 

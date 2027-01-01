@@ -48,15 +48,32 @@ describe('Worker gateway', () => {
     expect(render).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['cache:pages:v2:build-1:/', 1],
+    ['cache:pages:v2:build-1:/card/01001a', 0],
+    ['cache:pages:v2:build-1:/cards/pack/core', 0],
+    ['cache:__hash:0123abcd', 0],
+  ])('saves only the homepage: %s', async (key, saves) => {
+    store.put.mockReset().mockResolvedValue(undefined);
+    render.mockImplementation(async (_request, env) => {
+      await env.VINEXT_KV_CACHE.put(key, 'page', { expirationTtl: 60 });
+      return new Response('ok');
+    });
+    await ask('/', { method: 'POST' });
+    expect(store.put).toHaveBeenCalledTimes(saves);
+    if (saves) expect(store.put).toHaveBeenCalledWith(key, 'page', { expirationTtl: 60 });
+  });
+
   it('still serves the page when saving it fails', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     store.put.mockRejectedValue(new Error('KV put() limit exceeded for the day.'));
     store.get.mockResolvedValue('saved');
     render.mockImplementation(async (_request, env) => {
-      await env.VINEXT_KV_CACHE.put('key', 'page');
+      await env.VINEXT_KV_CACHE.put('cache:pages:v2:build-1:/', 'page');
       return new Response(await env.VINEXT_KV_CACHE.get('key'));
     });
     expect(await (await ask('/search', { method: 'POST' })).text()).toBe('saved');
+    expect(store.put).toHaveBeenCalled();
   });
 
   it('serves card art from its own cache', async () => {
