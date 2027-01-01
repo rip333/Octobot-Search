@@ -26,6 +26,13 @@ describe('Worker gateway', () => {
     expect(render).not.toHaveBeenCalled();
   });
 
+  it.each(['www.octobot-search.com', 'octobot-search.example.workers.dev'])('redirects %s to the main address', async host => {
+    const response = await gateway.fetch(new Request(`https://${host}/search?query=spider`),
+      { PAGE_LIMIT: limiter(), IMAGE_LIMIT: limiter(), VERSION: { id: 'v1' } }, { exports: { CardImages, Pages } });
+    expect(response.status).toBe(301);
+    expect(response.headers.get('Location')).toBe('https://octobot-search.com/search?query=spider');
+  });
+
   it('renders directly when the cached page step fails', async () => {
     Pages.fetch.mockResolvedValue(new Response(null, { status: 500 }));
     expect(await (await ask('/cards/type/ally')).text()).toBe('ok');

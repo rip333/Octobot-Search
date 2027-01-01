@@ -37,10 +37,15 @@ export class Pages extends WorkerEntrypoint {
   }
 }
 
+const SITE = 'octobot-search.com';
+
 /** Runs on every request, uncached: refuse bots, limit each address, then serve. */
 const gateway = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
-    const { pathname, search } = new URL(request.url);
+    const { hostname, pathname, search } = new URL(request.url);
+    if (hostname === `www.${SITE}` || hostname.endsWith('.workers.dev')) {
+      return Response.redirect(`https://${SITE}${pathname}${search}`, 301);
+    }
     const reason = blockReason(pathname, request.headers);
     if (reason) return refuse(403, reason);
 

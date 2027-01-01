@@ -44,7 +44,7 @@ npm audit --omit=dev --audit-level=info
 ## Deployment
 
 Cloudflare Workers is the deployment target. `npm run deploy:vinext` builds with vinext and publishes with Wrangler,
-which needs Node 22.19 or newer. Nothing publishes on push. See `RUNNING.md`.
+which needs Node 22.19 or newer. Merging to `main` runs it automatically once CI passes. See `RUNNING.md`.
 
 ## Failure behavior
 

@@ -164,7 +164,9 @@ No live image requests, deployment, staging, commits or pushes were performed fo
 
 ## Deployment boundary
 
-Production runs on Cloudflare Workers. Deploy only when the owner asks:
+Production runs on Cloudflare Workers at https://octobot-search.com. `www` and the `workers.dev` address redirect there.
+Merging to `main` publishes: the `deploy` job in `.github/workflows/main.yml` runs after `verify` passes. It needs the
+repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Deploy by hand only when the owner asks:
 
 - `npm run build:vinext` builds, `npm run start:vinext` runs that build in Cloudflare's runtime locally, and
   `npm run deploy:vinext` builds and publishes. Wrangler needs Node 22.19 or newer and `npx wrangler login` once.

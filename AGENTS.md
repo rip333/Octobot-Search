@@ -34,7 +34,7 @@ ponytail reviews. This repository's rules win on implementation detail.
 
 ## Product and architecture invariants
 
-1. Production deploys to Cloudflare Workers (`wrangler.jsonc`, `worker/`), by `npm run deploy:vinext`. Do not add
+1. Production deploys to Cloudflare Workers (`wrangler.jsonc`, `worker/`), by the `deploy` job in `.github/workflows/main.yml` after `verify` passes on `main` (by hand: `npm run deploy:vinext`). Do not add
    GitHub Pages or a static-export deployment path. Bot rules live in `worker/botGuard.ts`.
 2. Official search uses official Cerebro cards only. Creator Drive Libraries remain disabled unless the
    owner explicitly restores them through a security-reviewed feature.

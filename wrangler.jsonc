@@ -3,7 +3,12 @@
   "name": "octobot-search",
   "compatibility_date": "2026-12-17",
   "main": "worker/index.ts",
+  // Both old addresses stay on so worker/index.ts can redirect them to the main one.
   "workers_dev": true,
+  "routes": [
+    { "pattern": "octobot-search.com", "custom_domain": true },
+    { "pattern": "www.octobot-search.com", "custom_domain": true }
+  ],
   // Every version would otherwise get its own public address.
   "preview_urls": false,
   "observability": { "enabled": true },
