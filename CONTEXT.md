@@ -14,7 +14,7 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
 - **Static Generation:** `getStaticProps`/`getStaticPaths` with ISR.
 - **Styling:** CSS Modules, `src/globals.css`, and a small amount of inline `style`. Tailwind is
   removed; see "Styling" below.
-- **Analytics:** Vercel Web Analytics and Speed Insights, page-level only. No custom events.
+- **Analytics:** none in the application; request counts are in the Cloudflare dashboard.
 
 ## Tech Stack
 - **Framework:** Next.js 16 (Pages router)
@@ -24,7 +24,7 @@ and print-sheet layout (Photoshop/ExtendScript, ImageMagick).
   is not installed; see "Styling".
 - **Data fetching:** Axios, behind the shared client in `src/api/`
 - **Testing:** Vitest, Testing Library (jsdom opt-in per file for component tests)
-- **Deployment:** Vercel only
+- **Deployment:** Cloudflare Workers through vinext; entry in `worker/index.ts`
 
 ## Key Directories & Files
 - `src/api/` — the only place external HTTP happens. See "External data" below.
@@ -132,7 +132,7 @@ All upstream access goes through `src/api/`:
 `src/api/` has callers in page `getStaticProps` (server, at build and on ISR regeneration),
 internal API routes (server), and `src/pages/search.tsx` (browser). Search runs its
 Cerebro requests directly from the visitor's browser, so search traffic reaches Cerebro without
-appearing in Vercel server logs.
+appearing in server logs.
 
 `src/components/browse/Browse.tsx` uses raw `fetch` for `/api/browse/unofficial`. That is an internal
 same-origin call, not an upstream one, so it does not belong under `src/api/`.
@@ -186,10 +186,8 @@ Card sizing is CSS-only — no viewport measurement in React.
 
 ## Analytics
 
-`src/pages/_app.tsx` mounts `<Analytics />` from `@vercel/analytics` and `<SpeedInsights />` from
-`@vercel/speed-insights`. Nothing calls `track()`, so there are no custom events and no search
-outcome, result-count, or upstream-failure signal reaches analytics. Analytics installed in code is
-not the same as metrics retrievable in production; see `OPERATIONS.md`.
+The Vercel analytics components were removed with the move to Cloudflare, because they only report from Vercel.
+The application sends no analytics; Cloudflare counts requests, cache hits and errors per Worker.
 
 ## AI Notes
 - **Routing:** Pages router, not the App router.

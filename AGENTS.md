@@ -34,7 +34,8 @@ ponytail reviews. This repository's rules win on implementation detail.
 
 ## Product and architecture invariants
 
-1. Production deploys only to Vercel. Do not add GitHub Pages or a static-export deployment path.
+1. Production deploys to Cloudflare Workers (`wrangler.jsonc`, `worker/`), by `npm run deploy:vinext`. Do not add
+   GitHub Pages or a static-export deployment path. Bot rules live in `worker/botGuard.ts`.
 2. Official search uses official Cerebro cards only. Creator Drive Libraries remain disabled unless the
    owner explicitly restores them through a security-reviewed feature.
 3. Keep all external HTTP under `src/api/`. Centralize timeouts, bounded responses, retries, parsing,
@@ -61,7 +62,7 @@ ponytail reviews. This repository's rules win on implementation detail.
   application slice. Also run `npm audit --omit=dev --audit-level=info` for dependency/security work.
 - `npm run build` reads live Cerebro data. Report an upstream/network failure honestly; do not infer a
   pass from the other checks.
-- Do not deploy, change Vercel project settings, publish, stage, commit, or push unless the user asks.
+- Do not deploy, change Cloudflare or Vercel settings, publish, stage, commit, or push unless the user asks.
 - Report exact command results. A checked TODO item or an implementation-agent report is not independent
   verification.
 
@@ -89,7 +90,7 @@ Do not duplicate a full checklist or technical schema into the vault. Link to th
 2. Analytics installed in code is not the same as a metric retrievable in production. Today the whole
    instrumentation is `<Analytics />` and `<SpeedInsights />` in `src/pages/_app.tsx`; there is no
    `track()` call and no search-outcome event. Do not report a metric no code emits.
-3. Search runs in the browser, so its `console.error` output never reaches Vercel logs. Only
+3. Search runs in the browser, so its `console.error` output never reaches server logs. Only
    `getStaticProps`, ISR regeneration, and `/api/browse/unofficial` produce server-side log lines.
 4. Production identity is recorded in `OPERATIONS.md` (owner supplied 2026-09-11).
    Verify production claims independently; knowing the URL does not establish analytics access.

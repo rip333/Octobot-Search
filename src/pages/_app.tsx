@@ -2,8 +2,6 @@ import '../globals.css';
 import '../marathon.css';
 import { useEffect } from 'react';
 import type { AppProps } from 'next/app';
-import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import localFont from 'next/font/local';
 import { reloadSlowNavigation } from '@/utils/slowNavigation';
@@ -51,8 +49,6 @@ function MyApp({ Component, pageProps, router }: AppProps) {
     return (
         <div className={`${manrope.variable} ${dmMono.variable} ${unbounded.variable} ${manrope.className}`}>
             <Component {...pageProps} />
-            <Analytics />
-            <SpeedInsights />
         </div>
     );
 }

@@ -58,3 +58,6 @@ next-env.d.ts
 AUDIT_REPORT.md
 OPERATIONS.md
 TODO.md
+/dist/
+.vinext/
+.wrangler/

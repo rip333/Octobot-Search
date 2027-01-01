@@ -20,7 +20,7 @@ describe('no-Tailwind styling contract', () => {
   });
 
   it('has no Tailwind PostCSS plugin', () => {
-    expect(read('postcss.config.js')).not.toMatch(/tailwind/i);
+    expect(read('postcss.config.cjs')).not.toMatch(/tailwind/i);
   });
 
   it('has no Tailwind dependency or locked package', () => {
